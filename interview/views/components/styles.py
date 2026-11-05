@@ -1,6 +1,7 @@
-"""Reusable HTML/CSS pieces for the Streamlit UI."""
+"""Global CSS and the loading overlay for the Streamlit UI."""
 
 import html as _html
+
 GLOBAL_CSS = """
 <style>
 /* Bigger navigation buttons */

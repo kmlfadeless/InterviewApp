@@ -3,15 +3,15 @@ import re
 from pathlib import Path
 from typing import List, Optional
 
-from interview.openrouter import OpenRouterConnector
-from interview.position import Position
-from interview.question import QuestionAbstract, QuestionText
+from interview.models.position import Position
+from interview.models.question import QuestionAbstract, QuestionText
+from interview.services.openrouter import OpenRouterConnector
 
-PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
+PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
 
 
-class Interviewer:
-    """Runs an interview: generates the questions and manages moving between them."""
+class QuestionGenerator:
+    """Asks the LLM for interview questions tailored to a position."""
 
     DEFAULT_COUNT = 10
     INSTRUCTIONS_FILE = PROMPTS_DIR / "interviewer_system.md"
@@ -25,10 +25,6 @@ class Interviewer:
         self.connector = connector or OpenRouterConnector()
         self.count = count
         self.instructions_file = instructions_file
-        self.questions: List[QuestionAbstract] = []
-        self.index = 0
-
-    # ---------- generation ----------
 
     def system_prompt(self) -> str:
         return self.instructions_file.read_text(encoding="utf-8")
@@ -40,14 +36,12 @@ class Interviewer:
             f"{self.count} strings, no numbering, no extra text."
         )
 
-    def prepare(self, position: Position) -> None:
-        """Ask the LLM for questions for `position` and reset navigation."""
+    def generate(self, position: Position) -> List[QuestionAbstract]:
         text = self.connector.complete(self.system_prompt(), self.user_prompt(position))
         texts = self._parse(text)
         if len(texts) < self.count:
             raise RuntimeError(f"Model returned {len(texts)} questions, expected {self.count}.")
-        self.questions = [QuestionText(t) for t in texts[: self.count]]
-        self.index = 0
+        return [QuestionText(t) for t in texts[: self.count]]
 
     @staticmethod
     def _parse(text: str) -> List[str]:
@@ -60,25 +54,3 @@ class Interviewer:
         # Fallback: one question per line, strip leading numbering/bullets.
         lines = (re.sub(r"^\s*(\d+[.)]|[-*])\s*", "", ln).strip() for ln in text.splitlines())
         return [ln for ln in lines if ln]
-
-    # ---------- navigation ----------
-
-    @property
-    def current(self) -> QuestionAbstract:
-        return self.questions[self.index]
-
-    @property
-    def is_first(self) -> bool:
-        return self.index == 0
-
-    @property
-    def is_last(self) -> bool:
-        return self.index == len(self.questions) - 1
-
-    def next(self) -> None:
-        if not self.is_last:
-            self.index += 1
-
-    def back(self) -> None:
-        if not self.is_first:
-            self.index -= 1
