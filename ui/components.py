@@ -1,0 +1,85 @@
+"""Reusable HTML/CSS pieces for the Streamlit UI."""
+
+import html as _html
+GLOBAL_CSS = """
+<style>
+/* Bigger navigation buttons */
+.st-key-next_btn button, .st-key-back_btn button {
+    min-width: 140px; min-height: 48px; padding: 0.6rem 1.8rem; font-size: 1.1rem;
+}
+.st-key-next_btn button p, .st-key-back_btn button p { font-size: 1.1rem; font-weight: 600; }
+
+/* "Start interview again": slightly bigger than the nav buttons, centred via its container */
+.st-key-restart_btn button { min-width: 240px; min-height: 52px; padding: 0.7rem 2rem; }
+.st-key-restart_btn button p { font-size: 1.15rem; font-weight: 600; }
+
+/* Back stays white, with a neutral (not themed) hover */
+.st-key-back_btn button {
+    background: #ffffff; color: #111827; border: 1px solid #d1d5db;
+}
+.st-key-back_btn button:hover, .st-key-back_btn button:focus:not(:active) {
+    background: #f3f4f6; color: #111827; border-color: #9ca3af;
+}
+
+/* Input fields: black border on hover/focus instead of the theme colour */
+[data-baseweb="textarea"]:hover, [data-baseweb="textarea"]:focus-within,
+[data-baseweb="input"]:hover, [data-baseweb="input"]:focus-within {
+    border-color: #000000 !important;
+}
+
+/* "Restart the test interview" rendered as a plain link */
+.st-key-restart_link button { padding: 0; min-height: 0; }
+.st-key-restart_link button p { text-decoration: underline; color: #6b7280; }
+.st-key-restart_link button:hover p { color: #111827; }
+</style>
+"""
+
+
+def loading_overlay(title: str, message: str) -> str:
+    """Full-screen progress overlay for `st.html` (CSS only — `st.html` strips SVG).
+
+    Also hides any stale Streamlit dialog: a dialog stays in the DOM until the script run
+    that dropped it finishes, which would otherwise cover the overlay during a slow call.
+    """
+
+
+    return f"""
+<style>
+[data-testid="stDialog"], div[role="dialog"] {{ display: none !important; }}
+@keyframes lo-spin {{ to {{ transform: rotate(360deg); }} }}
+@keyframes lo-bar {{ 0% {{ left: -40%; }} 100% {{ left: 100%; }} }}
+@keyframes lo-fade {{ from {{ opacity: 0; }} }}
+.lo-backdrop {{
+    position: fixed; inset: 0; z-index: 1000000;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(17, 24, 39, 0.45); backdrop-filter: blur(3px);
+    animation: lo-fade .2s ease-out;
+}}
+.lo-card {{
+    box-sizing: border-box; width: 100%; max-width: 380px; padding: 32px 28px 28px;
+    background: #ffffff; color: #111827; border-radius: 18px; text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    font-family: "Source Sans Pro", system-ui, sans-serif;
+}}
+.lo-spinner {{
+    width: 56px; height: 56px; margin: 0 auto 18px; border-radius: 50%;
+    border: 6px solid #e5e7eb; border-top-color: #16a34a; animation: lo-spin .9s linear infinite;
+}}
+.lo-title {{ font-size: 1.25rem; font-weight: 700; margin-bottom: 6px; }}
+.lo-msg {{ font-size: 1rem; color: #4b5563; margin-bottom: 20px; }}
+.lo-track {{ position: relative; height: 6px; overflow: hidden; border-radius: 3px; background: #e5e7eb; }}
+.lo-bar {{
+    position: absolute; top: 0; left: -40%; width: 40%; height: 100%; border-radius: 3px;
+    background: #16a34a; animation: lo-bar 1.2s ease-in-out infinite;
+}}
+@media (prefers-reduced-motion: reduce) {{ .lo-spinner, .lo-bar {{ animation-duration: 3s; }} }}
+</style>
+<div class="lo-backdrop" role="status" aria-live="polite">
+  <div class="lo-card">
+    <div class="lo-spinner" aria-hidden="true"></div>
+    <div class="lo-title">{_html.escape(title)}</div>
+    <div class="lo-msg">{_html.escape(message)}</div>
+    <div class="lo-track" aria-hidden="true"><div class="lo-bar"></div></div>
+  </div>
+</div>
+"""

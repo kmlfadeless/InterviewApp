@@ -1,0 +1,169 @@
+"""Reusable radial score-card component.
+
+- `score_card(score)` renders the card in Streamlit.
+- `render_score_card(score)` returns the standalone HTML document (useful for previews/tests).
+
+The card is rendered through `st.components.v1.html` (a sandboxed iframe) on purpose:
+`st.html` sanitises its input with DOMPurify's HTML-only profile, which strips every `<svg>`
+element, so the progress ring would silently disappear.
+
+Every threshold, label, colour and icon comes from `SCORE_BANDS`; change them only there.
+"""
+
+import html
+import math
+from dataclasses import dataclass
+from typing import Any, Optional, Tuple
+
+import streamlit.components.v1 as components
+
+MAX_SCORE = 100
+
+
+@dataclass(frozen=True)
+class ScoreBand:
+    min_score: int  # inclusive lower bound on the 0–100 scale
+    label: str
+    color: str  # progress arc, centre number and icon background
+    icon: str  # glyph in the status badge (decorative — the text label carries the meaning)
+
+
+# Highest band first; the first band whose `min_score` the score reaches wins.
+SCORE_BANDS: Tuple[ScoreBand, ...] = (
+    ScoreBand(90, "Excellent Match", "#15803d", "&#9733;"),  # dark green, star
+    ScoreBand(75, "Strong Match", "#16a34a", "&#10003;"),  # green, check
+    ScoreBand(60, "Good Match", "#84cc16", "&#10003;"),  # light green, check
+    ScoreBand(40, "Moderate Match", "#eab308", "!"),  # yellow, warning
+    ScoreBand(20, "Weak Match", "#f97316", "&#8595;"),  # orange, down arrow
+    ScoreBand(0, "Failed", "#dc2626", "&#10005;"),  # red, cross
+)
+
+# Used when the score is missing or not a number.
+UNAVAILABLE_BAND = ScoreBand(0, "Score unavailable", "#9ca3af", "?")
+
+TRACK_COLOR = "#e5e7eb"  # very light grey full-circle track
+
+# Ring geometry (SVG user units; the SVG is drawn at DIAMETER px on desktop).
+DIAMETER = 220
+STROKE = 18
+_CENTER = DIAMETER / 2
+_RADIUS = (DIAMETER - STROKE) / 2  # keeps the stroke fully inside the viewBox
+_CIRCUMFERENCE = 2 * math.pi * _RADIUS
+
+COMPONENT_HEIGHT = 370  # iframe height in px; fits the card incl. one wrapped label line
+
+
+def normalize_score(score: Any) -> Optional[int]:
+    """Coerce any input to an int in 0..MAX_SCORE, or None if it is missing / not a number.
+
+    Out-of-range numbers are clamped (e.g. 120 -> 100, -5 -> 0).
+    """
+    if score is None or isinstance(score, bool):
+        return None
+    try:
+        value = float(score)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(value):
+        return None
+    return int(round(min(max(value, 0), MAX_SCORE)))
+
+
+def classify(score: Any) -> ScoreBand:
+    value = normalize_score(score)
+    if value is None:
+        return UNAVAILABLE_BAND
+    return next(band for band in SCORE_BANDS if value >= band.min_score)
+
+
+def arc_offset(value: int) -> float:
+    """stroke-dashoffset that leaves exactly `value`% of the circumference coloured."""
+    return _CIRCUMFERENCE * (1 - value / MAX_SCORE)
+
+
+_CSS = f"""
+html, body {{ margin: 0; padding: 0; background: transparent; }}
+@keyframes sc-fill {{ from {{ stroke-dashoffset: {_CIRCUMFERENCE:.2f}; }} }}
+@keyframes sc-pop {{ from {{ opacity: 0; transform: scale(.96); }} }}
+.sc-card {{
+    box-sizing: border-box; width: calc(100% - 24px); max-width: 320px; margin: 8px auto 20px;
+    padding: 28px 20px 22px; background: #ffffff; color: #111827;
+    border: 1px solid #e5e7eb; border-radius: 18px; box-shadow: 0 6px 20px rgba(17,24,39,.08);
+    font-family: "Source Sans Pro", "Source Sans 3", system-ui, -apple-system, sans-serif;
+    text-align: center; animation: sc-pop .45s ease-out;
+}}
+.sc-gauge {{ width: 100%; max-width: {DIAMETER}px; margin: 0 auto; }}
+.sc-gauge svg {{ display: block; width: 100%; height: auto; overflow: visible; }}
+.sc-arc {{ animation: sc-fill 1.4s cubic-bezier(.25,.8,.25,1); }}
+.sc-label {{ margin-top: 16px; font-size: 17px; line-height: 1.5; }}
+.sc-nowrap {{ white-space: nowrap; }}
+.sc-icon {{
+    display: inline-flex; align-items: center; justify-content: center; vertical-align: -4px;
+    margin-left: 6px; width: 22px; height: 22px; border-radius: 50%;
+    color: #ffffff; font-size: 13px; font-weight: 700;
+}}
+@media (prefers-reduced-motion: reduce) {{ .sc-card, .sc-arc {{ animation: none; }} }}
+"""
+
+
+def render_score_card(score: Any) -> str:
+    """Standalone HTML document for the card. `score` is 0–100; None/invalid shows 'unavailable'."""
+    value = normalize_score(score)
+    band = classify(value)
+    center_text = "&ndash;" if value is None else str(value)
+    score_text = "Score: &ndash;/100" if value is None else f"Score: {value}/{MAX_SCORE}"
+    aria_value = "Score unavailable" if value is None else f"{value} out of {MAX_SCORE}, {band.label}"
+
+    # Keep the last word of the label glued to the icon so they wrap together.
+    head, _, tail = band.label.rpartition(" ")
+    label_head = html.escape(head + " ") if head else ""
+    label_tail = html.escape(tail)
+
+    c, r = f"{_CENTER:g}", f"{_RADIUS:g}"
+    # Foreground arc: starts at 12 o'clock (rotate -90°) and runs clockwise.
+    # Omitted for 0/None so a round line-cap doesn't leave a coloured dot on an empty ring.
+    arc = ""
+    if value:
+        arc = (
+            f'<circle class="sc-arc" cx="{c}" cy="{c}" r="{r}" fill="none" '
+            f'stroke="{band.color}" stroke-width="{STROKE}" stroke-linecap="round" '
+            f'stroke-dasharray="{_CIRCUMFERENCE:.2f}" stroke-dashoffset="{arc_offset(value):.2f}" '
+            f'transform="rotate(-90 {c} {c})"/>'
+        )
+
+    meter_attrs = (
+        f'role="meter" aria-label="Overall score" aria-valuetext="{html.escape(aria_value)}" '
+        f'aria-valuemin="0" aria-valuemax="{MAX_SCORE}"'
+    )
+    if value is not None:
+        meter_attrs += f' aria-valuenow="{value}"'
+
+    number_size = 64 if value == MAX_SCORE else 76  # "100" needs a little less room
+
+    return f"""<!doctype html>
+<html><head><meta charset="utf-8"><style>{_CSS}</style></head>
+<body>
+<div class="sc-card">
+  <div class="sc-gauge" {meter_attrs}>
+    <svg viewBox="0 0 {DIAMETER} {DIAMETER}" width="{DIAMETER}" height="{DIAMETER}"
+         aria-hidden="true" focusable="false">
+      <circle class="sc-track" cx="{c}" cy="{c}" r="{r}" fill="none"
+              stroke="{TRACK_COLOR}" stroke-width="{STROKE}"/>
+      {arc}
+      <text x="{c}" y="{c}" text-anchor="middle" dominant-baseline="central"
+            font-size="{number_size}" font-weight="800" fill="{band.color}"
+            font-family="Source Sans Pro, Source Sans 3, system-ui, -apple-system, sans-serif">{center_text}</text>
+    </svg>
+  </div>
+  <div class="sc-label">
+    {score_text} &mdash; <strong>{label_head}<span class="sc-nowrap">{label_tail}<span class="sc-icon"
+      style="background:{band.color}" aria-hidden="true">{band.icon}</span></span></strong>
+  </div>
+</div>
+</body></html>
+"""
+
+
+def score_card(score: Any, height: int = COMPONENT_HEIGHT) -> None:
+    """Render the score card in the current Streamlit container."""
+    components.html(render_score_card(score), height=height)

@@ -1,129 +1,169 @@
-"""AI Interview — Streamlit app.
+"""AI Interview — Streamlit entry point.
 
-Flow: start page -> 10 questions one by one -> results page with score.
+Flow: position + start -> N questions (Back / Next / Finish) -> results with score.
+Business logic lives in the `interview` package; this file only renders screens.
 """
 
 import streamlit as st
 
-from interview.llm import NUM_QUESTIONS, generate_questions
-
-DUMMY_SCORE = 85  # TODO: replace with real evaluation
-DUMMY_COMMENT = "Good answer"
+from interview import AnswerEvaluator, Interviewer, Position, QuestionAbstract, QuestionText
+from ui.components import GLOBAL_CSS, loading_overlay
+from ui.score_card import score_card
 
 st.set_page_config(page_title="AI Interview", page_icon="💼", layout="centered")
+st.html(GLOBAL_CSS)
 
-st.html(
-    """
-    <style>
-    .st-key-start_btn button, .st-key-restart_btn button {
-        background-color: #16a34a; border-color: #16a34a; color: white;
-    }
-    .st-key-start_btn button:hover, .st-key-restart_btn button:hover {
-        background-color: #15803d; border-color: #15803d; color: white;
-    }
-    </style>
-    """
-)
+SCORE_COLORS = [(7, "green"), (4, "orange"), (0, "red")]  # per-question score (0-10) -> colour
 
 
 def reset() -> None:
+    for key in [k for k in st.session_state if str(k).startswith("answer_")]:
+        del st.session_state[key]
+    st.session_state.pop("position_input", None)
     st.session_state.stage = "start"
-    st.session_state.questions = []
-    st.session_state.answers = []
-    st.session_state.current = 0
+    st.session_state.position = Position()
+    st.session_state.interviewer = None
+    st.session_state.result = None
+    st.session_state.start_error = None
 
 
 if "stage" not in st.session_state:
     reset()
 
 
-def score_color(score: int) -> str:
-    if score >= 75:
-        return "#16a34a"  # green
-    if score >= 50:
-        return "#eab308"  # yellow
-    return "#dc2626"  # red
-
-
-def score_circle(score: int) -> str:
-    radius = 70
-    circumference = 2 * 3.14159 * radius
-    offset = circumference * (1 - score / 100)
-    color = score_color(score)
-    return f"""
-    <style>
-    @keyframes fill-ring {{ from {{ stroke-dashoffset: {circumference:.1f}; }} }}
-    @keyframes pulse-ring {{ 0%,100% {{ transform: scale(1); }} 50% {{ transform: scale(1.03); }} }}
-    .score-wrap {{ display:flex; justify-content:center; padding:1rem 0; }}
-    .score-svg {{ animation: pulse-ring 3s ease-in-out 1.6s infinite; }}
-    .score-ring {{ animation: fill-ring 1.6s ease-out; }}
-    </style>
-    <div class="score-wrap">
-      <svg class="score-svg" width="180" height="180" viewBox="0 0 180 180">
-        <circle cx="90" cy="90" r="{radius}" fill="none" stroke="rgba(128,128,128,0.2)" stroke-width="14"/>
-        <circle class="score-ring" cx="90" cy="90" r="{radius}" fill="none" stroke="{color}"
-                stroke-width="14" stroke-linecap="round"
-                stroke-dasharray="{circumference:.1f}" stroke-dashoffset="{offset:.1f}"
-                transform="rotate(-90 90 90)"/>
-        <text x="90" y="98" text-anchor="middle" font-size="30" font-weight="700"
-              fill="{color}" font-family="sans-serif">{score}/100</text>
-      </svg>
-    </div>
-    """
-
-
-# ---------- Pages ----------
-
-def start_page() -> None:
-    st.title("💼 AI Interview")
-    st.write(f"You will get {NUM_QUESTIONS} random interview questions, one at a time.")
-    if st.button("Start interview", key="start_btn", type="primary"):
-        with st.spinner("Preparing your questions..."):
-            try:
-                st.session_state.questions = generate_questions()
-            except Exception as exc:  # noqa: BLE001 — surface any API error to the user
-                st.error(f"Could not load questions: {exc}")
-                return
-        st.session_state.answers = []
-        st.session_state.current = 0
-        st.session_state.stage = "question"
-        st.rerun()
-
-
-def question_page() -> None:
-    i = st.session_state.current
-    question = st.session_state.questions[i]
-    st.progress(i / NUM_QUESTIONS, text=f"Question {i + 1} of {NUM_QUESTIONS}")
-    st.subheader(f"{i + 1}. {question}")
-    answer = st.text_area("Your answer", key=f"answer_{i}", height=200)
-    if st.button("Next question", type="primary"):
-        if not answer.strip():
-            st.warning("Please write an answer before continuing.")
-            return
-        st.session_state.answers.append(answer.strip())
-        st.session_state.current += 1
-        if st.session_state.current >= NUM_QUESTIONS:
-            st.session_state.stage = "results"
-        st.rerun()
-
-
-def results_page() -> None:
-    st.title("Interview results")
-    for i, (q, a) in enumerate(zip(st.session_state.questions, st.session_state.answers)):
-        with st.container(border=True):
-            st.markdown(f"**{i + 1}. {q}**")
-            st.write(a)
-            st.markdown(f":green[{DUMMY_COMMENT}]")
-
-    st.header("Overall score")
-    st.html(score_circle(DUMMY_SCORE))
-
-    if st.button("Start interview again", key="restart_btn", type="primary"):
-        for key in [k for k in st.session_state if str(k).startswith("answer_")]:
-            del st.session_state[key]
+def restart_link() -> None:
+    if st.button("Restart the test interview", key="restart_link", type="tertiary"):
         reset()
         st.rerun()
 
 
-PAGES = {"start": start_page, "question": question_page, "results": results_page}
+# ---------- Start ----------
+
+@st.dialog("No position entered")
+def confirm_general_interview() -> None:
+    st.write(
+        "You didn't enter a position, so the interview questions will be **general** "
+        "rather than tailored to a specific role."
+    )
+    back_col, proceed_col = st.columns(2)
+    if back_col.button("Go back", key="dialog_back", use_container_width=True):
+        st.rerun()
+    # on_click runs before the next script run, so the stage switches even on a full rerun.
+    if proceed_col.button("Proceed", key="dialog_proceed", type="primary", use_container_width=True,
+                          on_click=lambda: st.session_state.update(stage="loading")):
+        st.rerun()
+
+
+def start_page() -> None:
+    st.title("💼 AI Interview")
+    st.write("You will get 10 interview questions, one at a time.")
+    if st.session_state.start_error:
+        st.error(f"Could not load questions: {st.session_state.start_error}")
+    # `value` restores the name if we come back here after a failed attempt.
+    name = st.text_input("Which position are you applying for?", key="position_input",
+                         value=st.session_state.position.name,
+                         placeholder="e.g. Senior Python Developer")
+    if st.button("Start interview", key="start_btn", type="primary"):
+        st.session_state.position = Position(name=name)
+        st.session_state.start_error = None
+        if st.session_state.position.is_general:
+            confirm_general_interview()
+        else:
+            st.session_state.stage = "loading"
+            st.rerun()
+
+
+def loading_page() -> None:
+    """Generates the questions behind a full-screen progress overlay.
+
+    This runs in its own script run so the overlay (which also hides the now-stale
+    "No position entered" dialog) is on screen before the slow LLM call starts.
+    """
+    position = st.session_state.position
+    target = "a general interview" if position.is_general else position.title
+    st.html(loading_overlay("Preparing your interview", f"Generating questions for {target}…"))
+    interviewer = Interviewer()
+    try:
+        interviewer.prepare(position)
+    except Exception as exc:  # noqa: BLE001 — surface any API error on the start page
+        st.session_state.start_error = str(exc)
+        st.session_state.stage = "start"
+    else:
+        st.session_state.interviewer = interviewer
+        st.session_state.stage = "question"
+    st.rerun()
+
+
+# ---------- Questions ----------
+
+def answer_input(question: QuestionAbstract, i: int):
+    """Render the input widget matching the question type and return the raw answer."""
+    if isinstance(question, QuestionText):
+        # Recreated per question and pre-filled from the question, so answers survive navigation.
+        return st.text_area("Your answer", value=question.answer, key=f"answer_{i}", height=200)
+    raise TypeError(f"No input widget for {type(question).__name__}")
+
+
+def question_page() -> None:
+    interviewer: Interviewer = st.session_state.interviewer
+    i, question = interviewer.index, interviewer.current
+    total = len(interviewer.questions)
+    st.caption(f"Position: {st.session_state.position.title}")
+    st.progress(i / total, text=f"Question {i + 1} of {total}")
+    st.subheader(f"{i + 1}. {question.text}")
+    answer = answer_input(question, i)
+
+    left, right = st.columns(2)
+    with left:
+        back = not interviewer.is_first and st.button("Back", key="back_btn")
+    with right, st.container(horizontal_alignment="right"):
+        forward = st.button("Finish" if interviewer.is_last else "Next", key="next_btn", type="primary")
+
+    if back:
+        question.set_answer(answer)
+        interviewer.back()
+        st.rerun()
+    if forward:
+        error = question.validate(answer)
+        if error:
+            st.warning(error)
+        else:
+            question.set_answer(answer)
+            if interviewer.is_last:
+                st.session_state.result = AnswerEvaluator().evaluate_all(
+                    interviewer.questions, st.session_state.position
+                )
+                st.session_state.stage = "results"
+            else:
+                interviewer.next()
+            st.rerun()
+
+    st.divider()
+    restart_link()
+
+
+# ---------- Results ----------
+
+def results_page() -> None:
+    result = st.session_state.result
+    st.title("Interview results")
+    st.caption(f"Position: {st.session_state.position.title}")
+    for i, ev in enumerate(result.evaluations):
+        color = next(c for threshold, c in SCORE_COLORS if ev.score >= threshold)
+        with st.container(border=True):
+            st.markdown(f"**{i + 1}. {ev.question.text}**")
+            st.write(ev.question.answer_as_text())
+            st.markdown(f":{color}[{ev.comment} — {ev.score}/{AnswerEvaluator.MAX_SCORE}]")
+
+    st.header("Overall score")
+    # The card works on a 0–100 scale; with no evaluations there is no score to show.
+    score_card(result.percent if result.evaluations else None)
+
+    with st.container(horizontal_alignment="center"):
+        if st.button("Start interview again", key="restart_btn", type="primary"):
+            reset()
+            st.rerun()
+
+
+PAGES = {"start": start_page, "loading": loading_page, "question": question_page, "results": results_page}
 PAGES[st.session_state.stage]()
