@@ -8,3 +8,11 @@ dependencies = [
     "python-dotenv>=1.2.1",
     "streamlit>=1.50.0",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4.2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

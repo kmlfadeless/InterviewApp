@@ -4,6 +4,7 @@
 
 - Install / sync deps: `uv sync` (add deps with `uv add <pkg>`, never edit `dependencies` by hand)
 - Run the app: `uv run streamlit run app.py`
+- Run the tests: `uv run pytest` (no network or API key needed; shared fakes live in `tests/conftest.py`)
 - Python: 3.9 (`.venv`), so avoid 3.10+ syntax (`X | Y` unions, `match`), use `typing.List` etc.
 
 ## Architecture (MVC)

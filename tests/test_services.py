@@ -1,0 +1,348 @@
+import json
+import socket
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from interview.errors import (
+    AmbiguousPositionError, InvalidJobUrlError, PageUnavailableError, PositionDetectionError, PositionNotFoundError,
+)
+from interview.models import JobUrl, Language, Position, QuestionText
+from interview.services import (
+    AnswerEvaluator, OpenRouterConnector, PositionDetector, QuestionGenerator, WebPage, WebPageFetcher,
+)
+from interview.services import web_page_fetcher as fetcher_module
+from interview.services.web_page_fetcher import _job_posting_titles
+
+from tests.conftest import FakeConnector
+
+
+# ---------- OpenRouterConnector ----------
+
+def test_connector_without_key_fails_lazily():
+    connector = OpenRouterConnector(api_key=None)  # constructing must not fail
+    with pytest.raises(RuntimeError, match="OPENROUTER_API_KEY"):
+        connector.complete("system", "user")
+
+
+def test_connector_complete_sends_system_and_user_messages():
+    captured = {}
+
+    def create(**kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="hello"))])
+
+    connector = OpenRouterConnector(model="some/model", api_key="test-key")
+    connector._client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+    assert connector.complete("sys", "usr", temperature=0) == "hello"
+    assert captured["model"] == "some/model"
+    assert captured["temperature"] == 0
+    assert captured["messages"] == [{"role": "system", "content": "sys"}, {"role": "user", "content": "usr"}]
+
+
+def test_connector_returns_empty_string_for_missing_content():
+    connector = OpenRouterConnector(api_key="test-key")
+    reply = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=None))])
+    connector._client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **_: reply)))
+    assert connector.complete("s", "u") == ""
+
+
+# ---------- AnswerEvaluator ----------
+
+def test_evaluator_comment_follows_language():
+    questions = [QuestionText("A"), QuestionText("B")]
+    result = AnswerEvaluator().evaluate_all(questions, Position(name="Dev"), Language.ENGLISH)
+    assert [e.question for e in result.evaluations] == questions
+    assert all(e.score == AnswerEvaluator.DUMMY_SCORE for e in result.evaluations)
+    assert result.evaluations[0].comment == "Good"
+
+
+# ---------- QuestionGenerator ----------
+
+@pytest.fixture
+def prompt_file(tmp_path):
+    path = tmp_path / "prompt.md"
+    path.write_text("Ask in {language}.", encoding="utf-8")
+    return path
+
+
+def test_generator_parses_json_array_and_trims_to_count(prompt_file):
+    connector = FakeConnector('Sure! ["Q1?", " Q2? ", "", "Q3?", "Q4?"]')
+    generator = QuestionGenerator(connector, count=3, instructions_file=prompt_file)
+
+    questions = generator.generate(Position(name="Dev"), Language.GERMAN)
+
+    assert [q.text for q in questions] == ["Q1?", "Q2?", "Q3?"]
+    assert all(isinstance(q, QuestionText) for q in questions)
+    call = connector.calls[0]
+    assert call["system"] == "Ask in German."
+    assert "Dev" in call["user"] and "3 interview questions" in call["user"]
+
+
+def test_generator_falls_back_to_numbered_lines(prompt_file):
+    reply = "1. First?\n2) Second?\n- Third?\n\n* Fourth?"
+    generator = QuestionGenerator(FakeConnector(reply), count=4, instructions_file=prompt_file)
+    assert [q.text for q in generator.generate(Position())] == ["First?", "Second?", "Third?", "Fourth?"]
+
+
+def test_generator_falls_back_when_brackets_are_not_json(prompt_file):
+    reply = "Tell me about [your last project]\nWhy us?"
+    generator = QuestionGenerator(FakeConnector(reply), count=2, instructions_file=prompt_file)
+    assert [q.text for q in generator.generate(Position())] == ["Tell me about [your last project]", "Why us?"]
+
+
+def test_generator_raises_when_too_few_questions(prompt_file):
+    generator = QuestionGenerator(FakeConnector('["only one"]'), count=2, instructions_file=prompt_file)
+    with pytest.raises(RuntimeError, match="returned 1 questions, expected 2"):
+        generator.generate(Position())
+
+
+def test_real_prompt_files_have_language_placeholder():
+    for path in (QuestionGenerator.INSTRUCTIONS_FILE, PositionDetector.INSTRUCTIONS_FILE):
+        assert "{language}" in path.read_text(encoding="utf-8"), path
+
+
+# ---------- PositionDetector ----------
+
+class FakeFetcher:
+    def __init__(self, page=None, error=None):
+        self.page = page or WebPage(url="https://example.com/job", title="Job", text="We hire a dev",
+                                    job_posting_titles=["Dev"])
+        self.error = error
+        self.urls = []
+
+    def fetch(self, url: JobUrl) -> WebPage:
+        self.urls.append(url)
+        if self.error:
+            raise self.error
+        return self.page
+
+
+def _detector(reply, fetcher=None, tmp_path=None):
+    prompt = tmp_path / "detector.md"
+    prompt.write_text("Translate into {language}.", encoding="utf-8")
+    return PositionDetector(FakeConnector(reply), fetcher or FakeFetcher(), instructions_file=prompt)
+
+
+def test_detector_builds_position_from_reply(tmp_path):
+    reply = "```json\n" + json.dumps({
+        "status": "found",
+        "title": "  Senior   Python Developer ",
+        "posting_language": "German",
+        "company": "ACME",
+        "seniority": "Senior",
+        "summary": "x" * 501,  # too long -> dropped
+        "tech_stack": ["Python", "python", "", 5, "Django"],
+        "requirements": ["A"] + ["r%d" % i for i in range(20)],
+        "nice_to_have": "not a list",
+    }) + "\n```"
+    detector = _detector(reply, tmp_path=tmp_path)
+
+    position = detector.detect("example.com/job", Language.UKRAINIAN)
+
+    assert position.name == "Senior Python Developer"
+    assert position.source_url == "https://example.com/job"
+    assert position.language is Language.UKRAINIAN
+    assert position.posting_language == "German"
+    assert position.company == "ACME" and position.seniority == "Senior"
+    assert position.summary is None
+    assert position.tech_stack == ["Python", "Django"]
+    assert len(position.requirements) == PositionDetector.MAX_LIST_ITEMS
+    assert position.nice_to_have == []
+    call = detector.connector.calls[0]
+    assert call["system"] == "Translate into Ukrainian."
+    assert call["temperature"] == 0
+    assert "JobPosting titles from structured data: Dev" in call["user"]
+    assert "We hire a dev" in call["user"]
+
+
+def test_detector_rejects_invalid_url_before_network(tmp_path):
+    fetcher = FakeFetcher()
+    detector = _detector("{}", fetcher=fetcher, tmp_path=tmp_path)
+    with pytest.raises(InvalidJobUrlError):
+        detector.detect("ftp://example.com")
+    assert fetcher.urls == [] and detector.connector.calls == []
+
+
+def test_detector_propagates_fetch_errors(tmp_path):
+    fetcher = FakeFetcher(error=PageUnavailableError("error.page_not_found"))
+    detector = _detector("{}", fetcher=fetcher, tmp_path=tmp_path)
+    with pytest.raises(PageUnavailableError):
+        detector.detect("https://example.com/job")
+    assert detector.connector.calls == []
+
+
+def test_detector_wraps_llm_errors(tmp_path):
+    detector = _detector("", tmp_path=tmp_path)
+    detector.connector.error = ConnectionError("boom")
+    with pytest.raises(PositionDetectionError) as info:
+        detector.detect("https://example.com/job")
+    assert info.value.message.key == "error.analysis_failed"
+    assert info.value.message.params == {"detail": "boom"}
+
+
+@pytest.mark.parametrize("reply, error", [
+    ('{"status": "multiple"}', AmbiguousPositionError),
+    ('{"status": "none"}', PositionNotFoundError),
+    ('{"status": "found", "title": ""}', PositionNotFoundError),
+    ('{"status": "found", "title": "%s"}' % ("x" * 151), PositionNotFoundError),
+    ("not json at all", PositionNotFoundError),
+    ("{broken json}", PositionNotFoundError),
+])
+def test_detector_reply_errors(tmp_path, reply, error):
+    with pytest.raises(error):
+        _detector(reply, tmp_path=tmp_path).detect("https://example.com/job")
+
+
+# ---------- WebPageFetcher: parsing ----------
+
+HTML = """<html><head><title> Senior
+  Dev | ACME </title><style>.x{}</style>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
+  {"@type": ["JobPosting"], "title": " Senior Dev "},
+  {"@type": "Organization", "name": "ACME"},
+  {"@type": "JobPosting", "title": "Senior Dev"}]}</script>
+<script type="application/ld+json">{broken</script>
+</head><body>
+<script>var secret = 1;</script><noscript>Enable JS</noscript>
+<h1>Senior   Dev</h1><p>Join &amp; build   things.</p><svg><text>icon</text></svg>
+</body></html>"""
+
+
+def test_parse_extracts_title_text_and_job_postings():
+    page = WebPageFetcher()._parse("https://example.com/job", HTML)
+    assert page.url == "https://example.com/job"
+    assert page.title == "Senior Dev | ACME"
+    assert page.text == "Senior Dev Join & build things."
+    assert page.job_posting_titles == ["Senior Dev"]
+
+
+def test_parse_caps_text_length():
+    fetcher = WebPageFetcher()
+    page = fetcher._parse("u", "<p>" + "word " * 10_000 + "</p>")
+    assert len(page.text) == fetcher.MAX_TEXT_CHARS
+
+
+def test_job_posting_titles_ignores_non_postings_and_bad_json():
+    blocks = ['[{"@type": "JobPosting", "title": "A"}, {"@type": "JobPosting", "title": 5}]',
+              '{"@type": "WebPage", "title": "B"}', "not json"]
+    assert _job_posting_titles(blocks) == ["A"]
+
+
+# ---------- WebPageFetcher: HTTP (httpx MockTransport, fake DNS) ----------
+
+PUBLIC_IP, PRIVATE_IP = "93.184.216.34", "127.0.0.1"
+DNS = {"example.com": PUBLIC_IP, "evil.example": PRIVATE_IP}
+
+
+@pytest.fixture
+def fake_dns(monkeypatch):
+    def getaddrinfo(host, *_args, **_kwargs):
+        if host in DNS:
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (DNS[host], 0))]
+        if host.replace(".", "").isdigit():
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (host, 0))]
+        raise socket.gaierror("unknown host")
+
+    monkeypatch.setattr(fetcher_module.socket, "getaddrinfo", getaddrinfo)
+
+
+@pytest.fixture
+def serve(monkeypatch, fake_dns):
+    """`serve(handler)` makes WebPageFetcher talk to `handler(request) -> httpx.Response` instead of the network."""
+    real_client = httpx.Client
+
+    def install(handler):
+        def client(**kwargs):
+            return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+        monkeypatch.setattr(fetcher_module.httpx, "Client", client)
+
+    return install
+
+
+def _html(body, status=200, content_type="text/html; charset=utf-8"):
+    return httpx.Response(status, headers={"content-type": content_type}, content=body.encode("utf-8"))
+
+
+def test_fetch_returns_parsed_page(serve):
+    serve(lambda request: _html("<title>T</title><p>Hello</p>"))
+    page = WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
+    assert page == WebPage(url="https://example.com/job", title="T", text="Hello", job_posting_titles=[])
+
+
+def test_fetch_follows_public_redirect(serve):
+    def handler(request):
+        if request.url.path == "/old":
+            return httpx.Response(301, headers={"location": "https://example.com/new"})
+        return _html("<p>Moved here</p>")
+
+    serve(handler)
+    page = WebPageFetcher().fetch(JobUrl.parse("https://example.com/old"))
+    assert page.url == "https://example.com/new" and page.text == "Moved here"
+
+
+def test_fetch_blocks_redirect_to_private_host(serve):
+    requested = []
+
+    def handler(request):
+        requested.append(str(request.url))
+        return httpx.Response(302, headers={"location": "http://evil.example/admin"})
+
+    serve(handler)
+    with pytest.raises(PageUnavailableError) as info:
+        WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
+    assert info.value.message.key == "error.private_host"
+    assert requested == ["https://example.com/job"]  # the private target was never requested
+
+
+@pytest.mark.parametrize("url, key", [
+    ("http://127.0.0.1/", "error.private_host"),
+    ("http://10.0.0.5/", "error.private_host"),
+    ("http://169.254.169.254/latest/meta-data", "error.private_host"),
+    ("https://evil.example/", "error.private_host"),
+    ("https://nonexistent.example/", "error.host_not_found"),
+])
+def test_fetch_blocks_private_and_unknown_hosts(serve, url, key):
+    serve(lambda request: pytest.fail("request must not be sent"))
+    with pytest.raises(PageUnavailableError) as info:
+        WebPageFetcher().fetch(JobUrl.parse(url))
+    assert info.value.message.key == key
+
+
+@pytest.mark.parametrize("response, key, params", [
+    (lambda: _html("", status=404), "error.page_not_found", {}),
+    (lambda: _html("", status=503), "error.page_refused", {"status": 503}),
+    (lambda: _html("%PDF", content_type="application/pdf"), "error.page_not_html", {}),
+    (lambda: _html("<script>app()</script>"), "error.page_no_content", {}),
+])
+def test_fetch_http_errors(serve, response, key, params):
+    serve(lambda request: response())
+    with pytest.raises(PageUnavailableError) as info:
+        WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
+    assert info.value.message.key == key
+    assert dict(info.value.message.params) == params
+
+
+@pytest.mark.parametrize("exc, key", [
+    (httpx.ReadTimeout("slow"), "error.page_timeout"),
+    (httpx.ConnectError("down"), "error.page_unreachable"),
+])
+def test_fetch_network_errors(serve, exc, key):
+    def handler(request):
+        raise exc
+
+    serve(handler)
+    with pytest.raises(PageUnavailableError) as info:
+        WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
+    assert info.value.message.key == key
+
+
+def test_fetch_accepts_plain_text_and_caps_download(serve, monkeypatch):
+    monkeypatch.setattr(WebPageFetcher, "MAX_BYTES", 10)
+    serve(lambda request: httpx.Response(200, headers={"content-type": "text/plain"},
+                                         content=iter([b"01234", b"56789", b"abcde", b"fghij"])))
+    page = WebPageFetcher().fetch(JobUrl.parse("https://example.com/job.txt"))
+    assert page.text == "0123456789"

@@ -1,0 +1,252 @@
+import pytest
+
+from interview.controllers import AppState, InterviewController, Stage
+from interview.errors import PageUnavailableError
+from interview.i18n import Message
+from interview.models import Language, Position
+
+from tests.conftest import FakeDetector, FakeGenerator
+
+
+@pytest.fixture
+def generator():
+    return FakeGenerator(count=3)
+
+
+@pytest.fixture
+def detector():
+    return FakeDetector()
+
+
+@pytest.fixture
+def controller(generator, detector):
+    return InterviewController({}, generator=generator, detector=detector)
+
+
+def _start_interview(controller, name="Python Developer"):
+    assert controller.start(name) is False
+    controller.load_questions()
+    assert controller.state.stage == Stage.QUESTION
+
+
+# ---------- state ----------
+
+def test_initial_state_is_stored_in_store():
+    store = {}
+    controller = InterviewController(store, generator=FakeGenerator(), detector=FakeDetector())
+    assert isinstance(store["app_state"], AppState)
+    assert controller.state.stage == Stage.START
+    assert controller.state.language == Language.ENGLISH
+
+
+def test_existing_state_is_reused():
+    state = AppState(stage=Stage.RESULTS)
+    controller = InterviewController({"app_state": state}, generator=FakeGenerator(), detector=FakeDetector())
+    assert controller.state is state
+
+
+def test_question_count_comes_from_generator(controller):
+    assert controller.question_count == 3
+
+
+def test_t_uses_app_language(controller):
+    assert controller.t("question.next") == "Next"
+    controller.set_language(Language.GERMAN)
+    assert controller.t("question.next") != "Next"
+
+
+# ---------- start ----------
+
+def test_start_with_name_goes_to_loading(controller):
+    assert controller.start("  Python Developer ") is False
+    assert controller.state.stage == Stage.LOADING
+    assert controller.state.position.title == "Python Developer"
+
+
+def test_start_without_name_asks_for_confirmation(controller):
+    assert controller.start("   ") is True
+    assert controller.state.stage == Stage.START
+    controller.confirm_general_interview()
+    assert controller.state.stage == Stage.LOADING
+
+
+def test_start_clears_previous_error(controller):
+    controller.state.error = Message("start.load_failed", {"detail": "x"})
+    controller.start("Dev")
+    assert controller.state.error is None
+
+
+def test_detected_position_takes_precedence_over_typed_name(controller):
+    controller.submit_job_url("https://example.com/job")
+    controller.detect_position()
+    controller.start("Something typed")
+    assert controller.state.position.name == "Backend Developer"
+    assert controller.state.position.source_url == "https://example.com/job"
+
+
+# ---------- loading ----------
+
+def test_load_questions_success(controller, generator):
+    controller.start("Dev")
+    controller.state.language = Language.UKRAINIAN  # whatever is current is passed on
+    controller.load_questions()
+    assert controller.state.stage == Stage.QUESTION
+    assert controller.state.interviewer.count == 3
+    assert generator.calls == [(controller.state.position, Language.UKRAINIAN)]
+
+
+def test_load_questions_failure_returns_to_start_with_error():
+    controller = InterviewController({}, generator=FakeGenerator(error=RuntimeError("API down")),
+                                     detector=FakeDetector())
+    controller.start("Dev")
+    controller.load_questions()
+    assert controller.state.stage == Stage.START
+    assert controller.state.error == Message("start.load_failed", {"detail": "API down"})
+    assert controller.state.interviewer is None
+
+
+# ---------- questions ----------
+
+def test_go_next_with_empty_answer_sets_notice_and_stays(controller):
+    _start_interview(controller)
+    controller.go_next("   ")
+    assert controller.state.interviewer.index == 0
+    assert controller.pop_notice() == Message("question.empty_answer")
+    assert controller.pop_notice() is None  # notice is one-off
+
+
+def test_go_next_saves_answer_and_advances(controller):
+    _start_interview(controller)
+    controller.go_next("  my answer ")
+    interviewer = controller.state.interviewer
+    assert interviewer.index == 1
+    assert interviewer.questions[0].answer == "my answer"
+
+
+def test_go_back_saves_answer_without_validation(controller):
+    _start_interview(controller)
+    controller.go_next("first")
+    controller.go_back("")  # empty is fine when going back
+    interviewer = controller.state.interviewer
+    assert interviewer.index == 0
+    assert interviewer.questions[1].answer == ""
+    assert controller.pop_notice() is None
+
+
+def test_answering_last_question_finishes(controller):
+    _start_interview(controller)
+    for answer in ("a", "b", "c"):
+        controller.go_next(answer)
+    state = controller.state
+    assert state.stage == Stage.RESULTS
+    assert len(state.result.evaluations) == 3
+    assert [e.question.answer for e in state.result.evaluations] == ["a", "b", "c"]
+    assert state.result.evaluations[0].comment == "Good"
+
+
+def test_results_comment_uses_app_language(controller):
+    controller.set_language(Language.GERMAN)
+    _start_interview(controller)
+    for answer in ("a", "b", "c"):
+        controller.go_next(answer)
+    assert controller.state.result.evaluations[0].comment == controller.t("evaluation.dummy_comment")
+
+
+def test_restart_resets_state_but_keeps_language(controller):
+    controller.set_language(Language.RUSSIAN)
+    _start_interview(controller)
+    controller.restart()
+    assert controller.state.stage == Stage.START
+    assert controller.state.interviewer is None
+    assert controller.state.language == Language.RUSSIAN
+
+
+# ---------- job link ----------
+
+def test_submit_job_url_marks_detection_pending(controller):
+    controller.submit_job_url("  https://example.com/job ")
+    state = controller.state
+    assert state.job_url == "https://example.com/job"
+    assert state.detection_pending is True
+    assert state.detected_position is None and state.url_error is None
+
+
+def test_submit_empty_job_url_does_nothing(controller):
+    controller.submit_job_url("  ")
+    assert controller.state.detection_pending is False
+    assert controller.state.url_error is None
+
+
+def test_fetch_empty_job_url_reports_error(controller):
+    controller.fetch_job_url("")
+    assert controller.state.url_error == Message("error.url_empty")
+    assert controller.state.detection_pending is False
+
+
+def test_detect_position_success(controller, detector):
+    controller.submit_job_url("https://example.com/job")
+    controller.detect_position()
+    state = controller.state
+    assert state.detection_pending is False
+    assert state.detected_title == "Backend Developer"
+    assert detector.calls == [("https://example.com/job", Language.ENGLISH)]
+
+
+def test_detect_position_failure_sets_url_error():
+    error = PageUnavailableError("error.page_not_found")
+    controller = InterviewController({}, generator=FakeGenerator(), detector=FakeDetector(error=error))
+    controller.submit_job_url("https://example.com/job")
+    controller.detect_position()
+    assert controller.state.url_error == error.message
+    assert controller.state.detected_position is None
+    assert controller.state.detection_pending is False
+
+
+def test_clear_job_url(controller):
+    controller.submit_job_url("https://example.com/job")
+    controller.detect_position()
+    controller.clear_job_url()
+    state = controller.state
+    assert state.job_url == "" and state.detected_position is None
+    assert state.url_error is None and state.detection_pending is False
+
+
+# ---------- language ----------
+
+def test_language_can_change_only_on_start_page(controller):
+    assert controller.can_change_language
+    controller.start("Dev")
+    assert not controller.can_change_language
+    controller.set_language(Language.GERMAN)
+    assert controller.state.language == Language.ENGLISH
+
+
+def test_set_language_accepts_value(controller):
+    controller.set_language("German")
+    assert controller.state.language is Language.GERMAN
+
+
+def test_set_same_language_is_noop(controller):
+    controller.submit_job_url("https://example.com/job")
+    controller.detect_position()
+    controller.set_language(Language.ENGLISH)
+    assert controller.state.detected_position is not None
+    assert controller.state.detection_pending is False
+
+
+def test_language_change_redetects_position(controller, detector):
+    controller.submit_job_url("https://example.com/job")
+    controller.detect_position()
+    controller.set_language(Language.GERMAN)
+    assert controller.state.detected_position is None
+    assert controller.state.detection_pending is True
+    assert controller.state.job_url == "https://example.com/job"
+    controller.detect_position()
+    assert detector.calls[-1] == ("https://example.com/job", Language.GERMAN)
+    assert controller.state.detected_position.language is Language.GERMAN
+
+
+def test_language_change_keeps_manual_title(controller):
+    controller.state.position = Position(name="Typed by hand")
+    controller.set_language(Language.UKRAINIAN)
+    assert controller.state.detection_pending is False
