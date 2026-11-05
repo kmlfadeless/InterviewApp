@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 from typing import List, Optional
 
+from interview.models.language import Language, render_prompt
 from interview.models.position import Position
 from interview.models.question import QuestionAbstract, QuestionText
 from interview.services.openrouter import OpenRouterConnector
@@ -26,8 +27,8 @@ class QuestionGenerator:
         self.count = count
         self.instructions_file = instructions_file
 
-    def system_prompt(self) -> str:
-        return self.instructions_file.read_text(encoding="utf-8")
+    def system_prompt(self, language: Language = Language.default()) -> str:
+        return render_prompt(self.instructions_file.read_text(encoding="utf-8"), language)
 
     def user_prompt(self, position: Position) -> str:
         return (
@@ -36,8 +37,9 @@ class QuestionGenerator:
             f"{self.count} strings, no numbering, no extra text."
         )
 
-    def generate(self, position: Position) -> List[QuestionAbstract]:
-        text = self.connector.complete(self.system_prompt(), self.user_prompt(position))
+    def generate(self, position: Position, language: Language = Language.default()) -> List[QuestionAbstract]:
+        """Questions are always in `language`, even when the position text is in another one."""
+        text = self.connector.complete(self.system_prompt(language), self.user_prompt(position))
         texts = self._parse(text)
         if len(texts) < self.count:
             raise RuntimeError(f"Model returned {len(texts)} questions, expected {self.count}.")

@@ -10,9 +10,9 @@ GLOBAL_CSS = """
 }
 .st-key-next_btn button p, .st-key-back_btn button p { font-size: 1.1rem; font-weight: 600; }
 
-/* "Start interview again": slightly bigger than the nav buttons, centred via its container */
-.st-key-restart_btn button { min-width: 240px; min-height: 52px; padding: 0.7rem 2rem; }
-.st-key-restart_btn button p { font-size: 1.15rem; font-weight: 600; }
+/* Main call-to-action buttons ("Start interview", "Start interview again"): bigger than the nav buttons */
+.st-key-start_btn button, .st-key-restart_btn button { min-width: 240px; min-height: 52px; padding: 0.7rem 2rem; }
+.st-key-start_btn button p, .st-key-restart_btn button p { font-size: 1.15rem; font-weight: 600; }
 
 /* Back stays white, with a neutral (not themed) hover */
 .st-key-back_btn button {
@@ -28,6 +28,22 @@ GLOBAL_CSS = """
     border-color: #000000 !important;
 }
 
+/* Job link row: keep the field and its button side by side even on phones (Streamlit stacks columns < 640px) */
+.st-key-job_url_row [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; gap: 0.5rem; }
+.st-key-job_url_row [data-testid="stColumn"] { min-width: 0 !important; }
+.st-key-job_url_row [data-testid="stColumn"]:first-child { flex: 1 1 auto !important; width: auto !important; }
+.st-key-job_url_row [data-testid="stColumn"]:last-child { flex: 0 0 auto !important; width: auto !important; }
+.st-key-fetch_url_btn button { min-height: 2.5rem; white-space: nowrap; }
+
+/* Remove-the-fetched-position button: red bin */
+.st-key-clear_url_btn button {
+    min-height: 2.5rem; background: #dc2626; color: #ffffff; border: 1px solid #dc2626;
+}
+.st-key-clear_url_btn button:hover, .st-key-clear_url_btn button:focus:not(:active) {
+    background: #b91c1c; color: #ffffff; border-color: #b91c1c;
+}
+.st-key-clear_url_btn button:active { background: #991b1b; color: #ffffff; }
+
 /* "Restart the test interview" rendered as a plain link */
 .st-key-restart_link button { padding: 0; min-height: 0; }
 .st-key-restart_link button p { text-decoration: underline; color: #6b7280; }
@@ -42,8 +58,6 @@ def loading_overlay(title: str, message: str) -> str:
     Also hides any stale Streamlit dialog: a dialog stays in the DOM until the script run
     that dropped it finishes, which would otherwise cover the overlay during a slow call.
     """
-
-
     return f"""
 <style>
 [data-testid="stDialog"], div[role="dialog"] {{ display: none !important; }}

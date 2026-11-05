@@ -1,0 +1,21 @@
+# Views (Streamlit UI)
+
+- Use Streamlit components first; custom styling via `st.html` + `.st-key-<widget key>` CSS classes.
+- `st.html` sanitises with DOMPurify's HTML-only profile and **silently strips `<svg>`**. Anything with SVG
+  (charts, gauges, icons) must go through `st.components.v1.html` (iframe), as `components/score_card.py` does.
+- Dialog buttons that must change app state use `on_click` callbacks (a dialog click only reruns the dialog fragment).
+- Slow work (LLM calls) runs in its own `loading` stage behind `loading_overlay()`: a dialog stays on screen until
+  the run that dropped it finishes, so the overlay also hides stale dialogs via CSS.
+- Verify visual changes in a real browser (Playwright + system Chrome against `streamlit run`), not by opening
+  the generated HTML directly — a standalone preview skips Streamlit's sanitiser.
+- Score meaning is always conveyed in text + aria attributes, never by colour alone.
+
+## Job link flow (start page)
+
+Entering a link (Enter/blur) calls `submit_job_url`; the Fetch button (`fetch_url_btn` → `fetch_job_url`, needed
+on touch screens and for retrying an unchanged link) does the same → the view shows `loading_overlay` and calls
+`detect_position`. On success the link and title fields are rendered **disabled** under different widget keys
+(`job_url_locked`, `position_detected`) and a red bin button (`clear_url_btn` → `clear_job_url`) reverts to the
+editable fields (`job_url_input`, `position_input`). Both buttons share the `job_url_row` container, which CSS
+keeps on one row on phones. Pages rendered only by JavaScript may yield no text and
+fail as "not found".

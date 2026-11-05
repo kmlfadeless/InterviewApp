@@ -2,10 +2,13 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, MutableMapping, Optional
 
+from interview.errors import PositionDetectionError
 from interview.models.interviewer import Interviewer
+from interview.models.language import Language
 from interview.models.position import Position
 from interview.models.evaluation import InterviewResult
 from interview.services.evaluator import AnswerEvaluator
+from interview.services.position_detector import PositionDetector
 from interview.services.question_generator import QuestionGenerator
 
 
@@ -21,11 +24,21 @@ class AppState:
     """Everything the app remembers between Streamlit reruns."""
 
     stage: Stage = Stage.START
+    language: Language = field(default_factory=Language.default)  # app language: LLM input and output use it
     position: Position = field(default_factory=Position)
     interviewer: Optional[Interviewer] = None
     result: Optional[InterviewResult] = None
     error: Optional[str] = None  # shown on the start page (e.g. API failure)
+    # Job-posting link on the start page
+    job_url: str = ""
+    detected_position: Optional[Position] = None  # detected from the link; set => title field is locked
+    url_error: Optional[str] = None
+    detection_pending: bool = False  # a link was submitted; the view runs `detect_position()` next
     notice: Optional[str] = None  # one-off message for the question page (e.g. empty answer)
+
+    @property
+    def detected_title(self) -> Optional[str]:
+        return self.detected_position.name if self.detected_position else None
 
 
 class InterviewController:
@@ -42,10 +55,12 @@ class InterviewController:
         store: MutableMapping[str, Any],
         generator: Optional[QuestionGenerator] = None,
         evaluator: Optional[AnswerEvaluator] = None,
+        detector: Optional[PositionDetector] = None,
     ):
         self._store = store
         self.generator = generator or QuestionGenerator()
         self.evaluator = evaluator or AnswerEvaluator()
+        self.detector = detector or PositionDetector()
         if self.STATE_KEY not in store:
             store[self.STATE_KEY] = AppState()
 
@@ -63,11 +78,63 @@ class InterviewController:
         notice, self.state.notice = self.state.notice, None
         return notice
 
+    # ---------- job link ----------
+
+    def submit_job_url(self, url: str) -> None:
+        """A link was entered/changed. Detection itself runs in `detect_position()` so the view can show progress."""
+        self.state.job_url = (url or "").strip()
+        self.state.detected_position = None
+        self.state.url_error = None
+        self.state.detection_pending = bool(self.state.job_url)
+
+    def fetch_job_url(self, url: str) -> None:
+        """The Fetch button was pressed: like `submit_job_url`, but also retries an unchanged link
+        and tells the user when the field is empty instead of silently doing nothing."""
+        self.submit_job_url(url)
+        if not self.state.job_url:
+            self.state.url_error = "Paste a link to the job posting first."
+
+    def detect_position(self) -> None:
+        """Slow: validates the link, downloads the page and asks the LLM for the job title and details."""
+        self.state.detection_pending = False
+        try:
+            self.state.detected_position = self.detector.detect(self.state.job_url, self.state.language)
+        except PositionDetectionError as exc:
+            self.state.url_error = exc.user_message
+
+    def clear_job_url(self) -> None:
+        """Drop the link and the detected title so the user can type the title themselves."""
+        self.state.job_url = ""
+        self.state.detected_position = None
+        self.state.url_error = None
+        self.state.detection_pending = False
+
+    # ---------- language ----------
+
+    def set_language(self, language: Language) -> None:
+        """Switch the app language. A position already detected from a link holds its title and
+        details translated into the old language, so it is detected again in the new one (the view
+        then runs `detect_position()` behind the loading overlay, as for a newly entered link)."""
+        language = Language(language)
+        if language == self.state.language:
+            return
+        self.state.language = language
+        detected = self.state.detected_position
+        if detected and detected.language != language:
+            self.submit_job_url(self.state.job_url)
+
     # ---------- start ----------
 
     def start(self, position_name: str) -> bool:
-        """Begin an interview. Returns True if the user must confirm a general interview first."""
-        self.state.position = Position(name=position_name)
+        """Begin an interview. Returns True if the user must confirm a general interview first.
+
+        A position detected from a job link (title + posting details) takes precedence over
+        `position_name`; a manually typed title has no details.
+        """
+        if self.state.detected_position:
+            self.state.position = self.state.detected_position
+        else:
+            self.state.position = Position(name=position_name)
         self.state.error = None
         if self.state.position.is_general:
             return True
@@ -80,7 +147,7 @@ class InterviewController:
     def load_questions(self) -> None:
         """Generate the questions (slow LLM call), then go to the first question or back to start."""
         try:
-            questions = self.generator.generate(self.state.position)
+            questions = self.generator.generate(self.state.position, self.state.language)
         except Exception as exc:  # noqa: BLE001 — any API problem is reported on the start page
             self.state.error = str(exc)
             self.state.stage = Stage.START
@@ -118,4 +185,4 @@ class InterviewController:
     # ---------- restart ----------
 
     def restart(self) -> None:
-        self._store[self.STATE_KEY] = AppState()
+        self._store[self.STATE_KEY] = AppState(language=self.state.language)  # the language is a user setting
