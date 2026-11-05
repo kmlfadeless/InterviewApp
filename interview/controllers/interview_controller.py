@@ -1,8 +1,9 @@
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, MutableMapping, Optional
+from typing import Any, MutableMapping, Optional, Union
 
 from interview.errors import PositionDetectionError
+from interview.i18n import Message, translate
 from interview.models.interviewer import Interviewer
 from interview.models.language import Language
 from interview.models.position import Position
@@ -24,17 +25,17 @@ class AppState:
     """Everything the app remembers between Streamlit reruns."""
 
     stage: Stage = Stage.START
-    language: Language = field(default_factory=Language.default)  # app language: LLM input and output use it
+    language: Language = field(default_factory=Language.default)  # app language: UI texts, LLM input and output
     position: Position = field(default_factory=Position)
     interviewer: Optional[Interviewer] = None
     result: Optional[InterviewResult] = None
-    error: Optional[str] = None  # shown on the start page (e.g. API failure)
+    error: Optional[Message] = None  # shown on the start page (e.g. API failure)
     # Job-posting link on the start page
     job_url: str = ""
     detected_position: Optional[Position] = None  # detected from the link; set => title field is locked
-    url_error: Optional[str] = None
+    url_error: Optional[Message] = None
     detection_pending: bool = False  # a link was submitted; the view runs `detect_position()` next
-    notice: Optional[str] = None  # one-off message for the question page (e.g. empty answer)
+    notice: Optional[Message] = None  # one-off message for the question page (e.g. empty answer)
 
     @property
     def detected_title(self) -> Optional[str]:
@@ -74,7 +75,16 @@ class InterviewController:
     def question_count(self) -> int:
         return self.generator.count
 
-    def pop_notice(self) -> Optional[str]:
+    def t(self, key: Union[str, Message], **params: Any) -> str:
+        """UI text in the current app language (a locale key or a `Message`)."""
+        return translate(self.state.language, key, **params)
+
+    @property
+    def can_change_language(self) -> bool:
+        """Only before the interview starts: questions are generated in the chosen language."""
+        return self.state.stage == Stage.START
+
+    def pop_notice(self) -> Optional[Message]:
         notice, self.state.notice = self.state.notice, None
         return notice
 
@@ -92,7 +102,7 @@ class InterviewController:
         and tells the user when the field is empty instead of silently doing nothing."""
         self.submit_job_url(url)
         if not self.state.job_url:
-            self.state.url_error = "Paste a link to the job posting first."
+            self.state.url_error = Message("error.url_empty")
 
     def detect_position(self) -> None:
         """Slow: validates the link, downloads the page and asks the LLM for the job title and details."""
@@ -100,7 +110,7 @@ class InterviewController:
         try:
             self.state.detected_position = self.detector.detect(self.state.job_url, self.state.language)
         except PositionDetectionError as exc:
-            self.state.url_error = exc.user_message
+            self.state.url_error = exc.message
 
     def clear_job_url(self) -> None:
         """Drop the link and the detected title so the user can type the title themselves."""
@@ -112,11 +122,11 @@ class InterviewController:
     # ---------- language ----------
 
     def set_language(self, language: Language) -> None:
-        """Switch the app language. A position already detected from a link holds its title and
+        """Switch the app language (start page only). A position already detected from a link holds its title and
         details translated into the old language, so it is detected again in the new one (the view
         then runs `detect_position()` behind the loading overlay, as for a newly entered link)."""
         language = Language(language)
-        if language == self.state.language:
+        if not self.can_change_language or language == self.state.language:
             return
         self.state.language = language
         detected = self.state.detected_position
@@ -149,7 +159,7 @@ class InterviewController:
         try:
             questions = self.generator.generate(self.state.position, self.state.language)
         except Exception as exc:  # noqa: BLE001 — any API problem is reported on the start page
-            self.state.error = str(exc)
+            self.state.error = Message("start.load_failed", {"detail": str(exc)})
             self.state.stage = Stage.START
             return
         self.state.interviewer = Interviewer(questions)
@@ -179,7 +189,7 @@ class InterviewController:
             interviewer.next()
 
     def finish(self) -> None:
-        self.state.result = self.evaluator.evaluate_all(self.state.interviewer.questions, self.state.position)
+        self.state.result = self.evaluator.evaluate_all(self.state.interviewer.questions, self.state.position, self.state.language)
         self.state.stage = Stage.RESULTS
 
     # ---------- restart ----------

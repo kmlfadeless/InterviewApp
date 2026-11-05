@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
 from typing import Any, Optional
 
+from interview.i18n import Message
+
 
 class QuestionAbstract(ABC):
     """A single interview question and the candidate's answer to it.
@@ -18,8 +20,8 @@ class QuestionAbstract(ABC):
         """Short identifier of the expected answer format, e.g. "text"."""
 
     @abstractmethod
-    def validate(self, answer: Any) -> Optional[str]:
-        """Return an error message if `answer` is not acceptable, otherwise None."""
+    def validate(self, answer: Any) -> Optional[Message]:
+        """Return a (translatable) error message if `answer` is not acceptable, otherwise None."""
 
     @abstractmethod
     def normalize(self, answer: Any) -> Any:
@@ -49,9 +51,9 @@ class QuestionText(QuestionAbstract):
         super().__init__(text)
         self.answer = answer
 
-    def validate(self, answer: Any) -> Optional[str]:
+    def validate(self, answer: Any) -> Optional[Message]:
         if not isinstance(answer, str) or not answer.strip():
-            return "Please write an answer before continuing."
+            return Message("question.empty_answer")
         return None
 
     def normalize(self, answer: Any) -> str:

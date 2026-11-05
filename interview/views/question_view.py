@@ -4,29 +4,34 @@ from interview.controllers import InterviewController
 from interview.models import QuestionAbstract, QuestionText
 
 
-def _answer_input(question: QuestionAbstract, key: str) -> None:
+def _answer_input(question: QuestionAbstract, key: str, label: str) -> None:
     """Render the input widget matching the question type."""
     if isinstance(question, QuestionText):
         # Recreated per question and pre-filled from the model, so answers survive navigation.
-        st.text_area("Your answer", value=question.answer, key=key, height=200)
+        st.text_area(label, value=question.answer, key=key, height=200)
         return
     raise TypeError(f"No input widget for {type(question).__name__}")
 
 
+def position_title(controller: InterviewController) -> str:
+    position = controller.state.position
+    return controller.t("position.general") if position.is_general else position.title
+
+
 def restart_link(controller: InterviewController) -> None:
-    st.button("Restart the test interview", key="restart_link", type="tertiary", on_click=controller.restart)
+    st.button(controller.t("question.restart"), key="restart_link", type="tertiary", on_click=controller.restart)
 
 
 def render(controller: InterviewController) -> None:
-    state = controller.state
+    state, t = controller.state, controller.t
     interviewer = state.interviewer
     i, question = interviewer.index, interviewer.current
     answer_key = f"answer_{i}"
 
-    st.caption(f"Position: {state.position.title}")
-    st.progress(i / interviewer.count, text=f"Question {i + 1} of {interviewer.count}")
+    st.caption(t("question.position", title=position_title(controller)))
+    st.progress(i / interviewer.count, text=t("question.progress", number=i + 1, total=interviewer.count))
     st.subheader(f"{i + 1}. {question.text}")
-    _answer_input(question, answer_key)
+    _answer_input(question, answer_key, t("question.answer_label"))
 
     # Callbacks run before the next rerun and read the widget's latest value from session state.
     def on_back() -> None:
@@ -38,13 +43,14 @@ def render(controller: InterviewController) -> None:
     left, right = st.columns(2)
     with left:
         if not interviewer.is_first:
-            st.button("Back", key="back_btn", on_click=on_back)
+            st.button(t("question.back"), key="back_btn", on_click=on_back)
     with right, st.container(horizontal_alignment="right"):
-        st.button("Finish" if interviewer.is_last else "Next", key="next_btn", type="primary", on_click=on_next)
+        st.button(t("question.finish" if interviewer.is_last else "question.next"), key="next_btn", type="primary",
+                  on_click=on_next)
 
     notice = controller.pop_notice()
     if notice:
-        st.warning(notice)
+        st.warning(t(notice))
 
     st.divider()
     restart_link(controller)

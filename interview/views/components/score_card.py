@@ -8,14 +8,23 @@ The card is rendered through `st.components.v1.html` (a sandboxed iframe) on pur
 element, so the progress ring would silently disappear.
 
 Every threshold, label, colour and icon comes from `SCORE_BANDS`; change them only there.
+Labels are locale keys (`locales/*.json`); pass `translate` to render them in the app language.
 """
 
 import html
 import math
 from dataclasses import dataclass
-from typing import Any, Optional, Tuple
+from typing import Any, Callable, Optional, Tuple
 
 import streamlit.components.v1 as components
+
+from interview.i18n import translate as _translate
+
+Translate = Callable[..., str]  # (key, **params) -> text
+
+
+def _english(key: str, **params: Any) -> str:
+    return _translate("en", key, **params)
 
 MAX_SCORE = 100
 
@@ -23,23 +32,23 @@ MAX_SCORE = 100
 @dataclass(frozen=True)
 class ScoreBand:
     min_score: int  # inclusive lower bound on the 0–100 scale
-    label: str
+    label: str  # locale key
     color: str  # progress arc, centre number and icon background
     icon: str  # glyph in the status badge (decorative — the text label carries the meaning)
 
 
 # Highest band first; the first band whose `min_score` the score reaches wins.
 SCORE_BANDS: Tuple[ScoreBand, ...] = (
-    ScoreBand(90, "Excellent Match", "#15803d", "&#9733;"),  # dark green, star
-    ScoreBand(75, "Strong Match", "#16a34a", "&#10003;"),  # green, check
-    ScoreBand(60, "Good Match", "#84cc16", "&#10003;"),  # light green, check
-    ScoreBand(40, "Moderate Match", "#eab308", "!"),  # yellow, warning
-    ScoreBand(20, "Weak Match", "#f97316", "&#8595;"),  # orange, down arrow
-    ScoreBand(0, "Failed", "#dc2626", "&#10005;"),  # red, cross
+    ScoreBand(90, "score.band.excellent", "#15803d", "&#9733;"),  # dark green, star
+    ScoreBand(75, "score.band.strong", "#16a34a", "&#10003;"),  # green, check
+    ScoreBand(60, "score.band.good", "#84cc16", "&#10003;"),  # light green, check
+    ScoreBand(40, "score.band.moderate", "#eab308", "!"),  # yellow, warning
+    ScoreBand(20, "score.band.weak", "#f97316", "&#8595;"),  # orange, down arrow
+    ScoreBand(0, "score.band.failed", "#dc2626", "&#10005;"),  # red, cross
 )
 
 # Used when the score is missing or not a number.
-UNAVAILABLE_BAND = ScoreBand(0, "Score unavailable", "#9ca3af", "?")
+UNAVAILABLE_BAND = ScoreBand(0, "score.band.unavailable", "#9ca3af", "?")
 
 TRACK_COLOR = "#e5e7eb"  # very light grey full-circle track
 
@@ -106,16 +115,20 @@ html, body {{ margin: 0; padding: 0; background: transparent; }}
 """
 
 
-def render_score_card(score: Any) -> str:
+def render_score_card(score: Any, translate: Translate = _english) -> str:
     """Standalone HTML document for the card. `score` is 0–100; None/invalid shows 'unavailable'."""
+    t = translate
     value = normalize_score(score)
     band = classify(value)
+    label = t(band.label)
     center_text = "&ndash;" if value is None else str(value)
-    score_text = "Score: &ndash;/100" if value is None else f"Score: {value}/{MAX_SCORE}"
-    aria_value = "Score unavailable" if value is None else f"{value} out of {MAX_SCORE}, {band.label}"
+    score_text = html.escape(
+        t("score.text_unavailable", max=MAX_SCORE) if value is None else t("score.text", value=value, max=MAX_SCORE)
+    )
+    aria_value = label if value is None else t("score.aria_value", value=value, max=MAX_SCORE, band=label)
 
     # Keep the last word of the label glued to the icon so they wrap together.
-    head, _, tail = band.label.rpartition(" ")
+    head, _, tail = label.rpartition(" ")
     label_head = html.escape(head + " ") if head else ""
     label_tail = html.escape(tail)
 
@@ -132,7 +145,7 @@ def render_score_card(score: Any) -> str:
         )
 
     meter_attrs = (
-        f'role="meter" aria-label="Overall score" aria-valuetext="{html.escape(aria_value)}" '
+        f'role="meter" aria-label="{html.escape(t("score.aria_label"))}" aria-valuetext="{html.escape(aria_value)}" '
         f'aria-valuemin="0" aria-valuemax="{MAX_SCORE}"'
     )
     if value is not None:
@@ -164,6 +177,6 @@ def render_score_card(score: Any) -> str:
 """
 
 
-def score_card(score: Any, height: int = COMPONENT_HEIGHT) -> None:
+def score_card(score: Any, height: int = COMPONENT_HEIGHT, translate: Translate = _english) -> None:
     """Render the score card in the current Streamlit container."""
-    components.html(render_score_card(score), height=height)
+    components.html(render_score_card(score, translate), height=height)

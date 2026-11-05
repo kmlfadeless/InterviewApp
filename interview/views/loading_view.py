@@ -10,8 +10,8 @@ def render(controller: InterviewController) -> None:
     The overlay also hides the stale "No position entered" dialog, which Streamlit
     only removes once this run finishes.
     """
-    position = controller.state.position
-    target = "a general interview" if position.is_general else position.title
-    st.html(loading_overlay("Preparing your interview", f"Generating questions for {target}…"))
+    position, t = controller.state.position, controller.t
+    target = t("loading.general_target") if position.is_general else position.title
+    st.html(loading_overlay(t("loading.title"), t("loading.message", target=target)))
     controller.load_questions()
     st.rerun()

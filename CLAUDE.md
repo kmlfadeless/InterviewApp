@@ -31,9 +31,14 @@ dict-like store).
 
 ## Language
 
-- The app language (`AppState.language`, a `Language`) is the language of everything sent to and produced by the
-  LLM. Job-posting details are translated into it at detection time; prompt files take it via a `{language}`
+- The app language (`AppState.language`, a `Language`) drives the UI texts and everything sent to and produced by
+  the LLM. Job-posting details are translated into it at detection time; prompt files take it via a `{language}`
   placeholder (`render_prompt`). Never let a prompt mix languages, and never hard-code English.
+- It can only change on the start page (`controller.can_change_language`); questions are generated in it.
+- UI texts live in `locales/<code>.json` (all four files must have the same keys and placeholders). Views use
+  `controller.t(key, **params)`; code below the views that produces user-facing text without knowing the language
+  (errors, validation) returns an `interview.i18n.Message` instead of a string, translated by the view.
+- The Russian option uses the white-blue-white opposition flag, not the state flag — keep it that way.
 - A posting's language is judged from the job description text only — job boards (e.g. LinkedIn) often wrap a
   posting in a UI of a different language, so the site/HTML language is not a signal.
 - UI flows: `streamlit.testing.v1.AppTest.from_file("app.py")`, patching

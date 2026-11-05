@@ -1,14 +1,19 @@
-"""Errors shared across layers. Each carries a message that is safe to show to the user."""
+"""Errors shared across layers. Each carries a translatable `Message` that is safe to show to the user."""
 
-CHECK_LINK_HINT = "Please check that the link is correct."
+from typing import Any
+
+from interview.i18n import Message
 
 
 class PositionDetectionError(Exception):
-    """Base class: the position could not be determined from a job link."""
+    """Base class: the position could not be determined from a job link.
 
-    def __init__(self, message: str):
-        super().__init__(message)
-        self.user_message = message
+    `key` is a locale key (see `locales/*.json`); `params` fill its placeholders.
+    """
+
+    def __init__(self, key: str, **params: Any):
+        super().__init__(key)
+        self.message = Message(key, params)
 
 
 class InvalidJobUrlError(PositionDetectionError):

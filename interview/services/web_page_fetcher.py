@@ -7,7 +7,7 @@ from typing import Any, List
 
 import httpx
 
-from interview.errors import CHECK_LINK_HINT, PageUnavailableError
+from interview.errors import PageUnavailableError
 from interview.models.job_url import JobUrl
 
 
@@ -107,26 +107,24 @@ class WebPageFetcher:
                 event_hooks={"request": [self._reject_private_host]},  # also runs for every redirect
             ) as client, client.stream("GET", str(url)) as response:
                 if response.status_code == 404:
-                    raise PageUnavailableError(f"The page was not found (404). {CHECK_LINK_HINT}")
+                    raise PageUnavailableError("error.page_not_found")
                 if response.status_code >= 400:
-                    raise PageUnavailableError(
-                        f"The website refused the request (HTTP {response.status_code}). {CHECK_LINK_HINT}"
-                    )
+                    raise PageUnavailableError("error.page_refused", status=response.status_code)
                 content_type = response.headers.get("content-type", "").lower()
                 if "html" not in content_type and "text/plain" not in content_type:
-                    raise PageUnavailableError(f"The link doesn't point to a web page. {CHECK_LINK_HINT}")
+                    raise PageUnavailableError("error.page_not_html")
                 raw = self._read_limited(response)
                 encoding = response.encoding or "utf-8"
         except PageUnavailableError:
             raise
         except httpx.TimeoutException:
-            raise PageUnavailableError(f"The website took too long to respond. {CHECK_LINK_HINT}") from None
+            raise PageUnavailableError("error.page_timeout") from None
         except httpx.HTTPError:
-            raise PageUnavailableError(f"The website could not be reached. {CHECK_LINK_HINT}") from None
+            raise PageUnavailableError("error.page_unreachable") from None
 
         page = self._parse(str(response.url), raw.decode(encoding, errors="replace"))
         if not page.text and not page.job_posting_titles:
-            raise PageUnavailableError(f"The page has no readable content. {CHECK_LINK_HINT}")
+            raise PageUnavailableError("error.page_no_content")
         return page
 
     def _read_limited(self, response: httpx.Response) -> bytes:
@@ -156,8 +154,8 @@ class WebPageFetcher:
         try:
             infos = socket.getaddrinfo(host, None)
         except socket.gaierror:
-            raise PageUnavailableError(f"The website “{host}” does not exist. {CHECK_LINK_HINT}") from None
+            raise PageUnavailableError("error.host_not_found", host=host) from None
         for info in infos:
             ip = ipaddress.ip_address(info[4][0])
             if not ip.is_global:
-                raise PageUnavailableError(f"Links to local or private network addresses are not allowed. {CHECK_LINK_HINT}")
+                raise PageUnavailableError("error.private_host")

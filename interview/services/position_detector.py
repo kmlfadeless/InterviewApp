@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from interview.errors import (
-    CHECK_LINK_HINT,
     AmbiguousPositionError,
     PositionDetectionError,
     PositionNotFoundError,
@@ -50,7 +49,7 @@ class PositionDetector:
         try:
             reply = self.connector.complete(self._system_prompt(language), self._user_prompt(page), temperature=0)
         except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side
-            raise PositionDetectionError(f"Could not analyse the page right now ({exc}). Please try again.") from exc
+            raise PositionDetectionError("error.analysis_failed", detail=str(exc)) from exc
         data = self._parse_reply(reply)
         return Position(
             name=self._title_from(data),
@@ -117,8 +116,5 @@ class PositionDetector:
         if status == "found" and 0 < len(title) <= self.MAX_TITLE_LENGTH:
             return title
         if status == "multiple":
-            raise AmbiguousPositionError(
-                "This page lists several job openings, so we can't tell which one you mean. "
-                "Please paste the link to the specific job posting."
-            )
-        raise PositionNotFoundError(f"No job opening was found on this page. {CHECK_LINK_HINT}")
+            raise AmbiguousPositionError("error.several_openings")
+        raise PositionNotFoundError("error.no_opening")
