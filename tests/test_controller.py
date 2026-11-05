@@ -1,11 +1,11 @@
 import pytest
 
 from interview.controllers import AppState, InterviewController, Stage
-from interview.errors import PageUnavailableError
+from interview.errors import CvAnalysisError, PageUnavailableError
 from interview.i18n import Message
 from interview.models import Language, Position
 
-from tests.conftest import FakeDetector, FakeGenerator
+from tests.conftest import FakeCvAnalyzer, FakeDetector, FakeGenerator
 
 
 @pytest.fixture
@@ -19,8 +19,13 @@ def detector():
 
 
 @pytest.fixture
-def controller(generator, detector):
-    return InterviewController({}, generator=generator, detector=detector)
+def cv_analyzer():
+    return FakeCvAnalyzer()
+
+
+@pytest.fixture
+def controller(generator, detector, cv_analyzer):
+    return InterviewController({}, generator=generator, detector=detector, cv_analyzer=cv_analyzer)
 
 
 def _start_interview(controller, name="Python Developer"):
@@ -92,7 +97,7 @@ def test_load_questions_success(controller, generator):
     controller.load_questions()
     assert controller.state.stage == Stage.QUESTION
     assert controller.state.interviewer.count == 3
-    assert generator.calls == [(controller.state.position, Language.UKRAINIAN)]
+    assert generator.calls == [(controller.state.position, Language.UKRAINIAN, None)]
 
 
 def test_load_questions_failure_returns_to_start_with_error():
@@ -250,3 +255,73 @@ def test_language_change_keeps_manual_title(controller):
     controller.state.position = Position(name="Typed by hand")
     controller.set_language(Language.UKRAINIAN)
     assert controller.state.detection_pending is False
+
+
+# ---------- CV ----------
+
+def _upload_cv(controller, data=b"%PDF-cv"):
+    controller.submit_cv("cv.pdf", data)
+    assert controller.state.cv_pending is True
+    controller.analyze_cv()
+
+
+def test_submit_cv_marks_analysis_pending(controller):
+    controller.submit_cv("cv.pdf", b"%PDF-cv")
+    state = controller.state
+    assert (state.cv_name, state.cv_data, state.cv_pending) == ("cv.pdf", b"%PDF-cv", True)
+    assert state.candidate_profile is None and state.cv_error is None
+
+
+def test_submit_cv_without_data_clears_it(controller):
+    _upload_cv(controller)
+    controller.submit_cv("", None)  # the user removed the file from the uploader
+    state = controller.state
+    assert state.candidate_profile is None and state.cv_data is None and not state.cv_pending
+
+
+def test_analyze_cv_success_adds_cv_questions_to_count(controller, cv_analyzer):
+    _upload_cv(controller)
+    assert controller.state.cv_pending is False
+    assert controller.state.candidate_profile.questions == ["CV question 1?", "CV question 2?"]
+    assert cv_analyzer.calls == [(b"%PDF-cv", Language.ENGLISH)]
+    assert controller.question_count == 3 + 2
+
+
+def test_analyze_cv_failure_sets_cv_error():
+    error = CvAnalysisError("error.cv_no_text")
+    controller = InterviewController({}, generator=FakeGenerator(), detector=FakeDetector(),
+                                     cv_analyzer=FakeCvAnalyzer(error=error))
+    _upload_cv(controller)
+    assert controller.state.cv_error == error.message
+    assert controller.state.candidate_profile is None and not controller.state.cv_pending
+
+
+def test_clear_cv(controller):
+    _upload_cv(controller)
+    controller.clear_cv()
+    state = controller.state
+    assert state.cv_name == "" and state.cv_data is None and state.candidate_profile is None
+    assert controller.question_count == 3
+
+
+def test_cv_questions_come_first_and_profile_goes_to_generator(controller, generator):
+    _upload_cv(controller)
+    _start_interview(controller)
+    texts = [q.text for q in controller.state.interviewer.questions]
+    assert texts == ["CV question 1?", "CV question 2?", "Question 1?", "Question 2?", "Question 3?"]
+    assert generator.calls[0][2] is controller.state.candidate_profile
+
+
+def test_language_change_reanalyzes_cv(controller, cv_analyzer):
+    _upload_cv(controller)
+    controller.set_language(Language.GERMAN)
+    assert controller.state.candidate_profile is None and controller.state.cv_pending is True
+    controller.analyze_cv()
+    assert cv_analyzer.calls[-1] == (b"%PDF-cv", Language.GERMAN)
+    assert controller.state.candidate_profile.language is Language.GERMAN
+
+
+def test_restart_drops_cv(controller):
+    _upload_cv(controller)
+    controller.restart()
+    assert controller.state.candidate_profile is None and controller.state.cv_data is None

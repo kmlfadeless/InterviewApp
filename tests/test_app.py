@@ -11,6 +11,8 @@ from interview.controllers import Stage
 from interview.models import Language
 from interview.services.question_generator import QuestionGenerator
 
+from tests.conftest import make_pdf
+
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 COUNT = QuestionGenerator.DEFAULT_COUNT
 QUESTIONS = json.dumps([f"Question {i + 1}?" for i in range(COUNT)])
@@ -97,3 +99,44 @@ def test_language_switch_translates_ui_and_prompt(at, llm):
     _start(at)
     assert "German" in llm.call_args.args[0]
     assert "lang_de" not in [b.key for b in at.button]  # switcher only on the start page
+
+
+# ---------- CV ----------
+
+CV_REPLY = json.dumps({
+    "status": "cv", "cv_language": "German", "summary": "Backend developer.",
+    "skills": [{"name": "Python", "level": "Expert, ~8 years"}], "tech_stack": ["Django"],
+    "red_flags": ["Gap 2020-2021"], "questions": ["What did you do in 2020?", "Describe your Django project."],
+})
+
+
+def _upload_cv(at, llm):
+    """AppTest can't drive `st.file_uploader`: do what its on_change callback does, then let the app analyse."""
+    llm.side_effect = lambda system, user, temperature=1.0: CV_REPLY if user.startswith("CV text:") else QUESTIONS
+    at.session_state.app_state.cv_name = "cv.pdf"
+    at.session_state.app_state.cv_data = make_pdf("Jane Doe Python developer since 2016")
+    at.session_state.app_state.cv_pending = True
+    at.run()
+    assert not at.exception
+
+
+def test_cv_upload_shows_profile_and_adds_questions(at, llm):
+    _upload_cv(at, llm)
+    state = _state(at)
+    assert state.candidate_profile.questions == ["What did you do in 2020?", "Describe your Django project."]
+    assert any("CV analysed: cv" in m.value for m in at.markdown)
+    assert any("Python" in m.value and "Expert" in m.value for m in at.markdown)
+    assert f"You will get {COUNT + 2} interview questions" in at.markdown[0].value
+
+    _start(at)
+    assert _state(at).interviewer.count == COUNT + 2
+    assert at.subheader[0].value == "1. What did you do in 2020?"
+    user_prompt = llm.call_args.args[1]
+    assert "Python: Expert, ~8 years" in user_prompt and "At least 5 of the 10" in user_prompt
+
+
+def test_cv_can_be_removed(at, llm):
+    _upload_cv(at, llm)
+    at.button(key="clear_cv_btn").click().run()
+    assert _state(at).candidate_profile is None
+    assert "clear_cv_btn" not in [b.key for b in at.button]

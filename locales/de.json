@@ -15,6 +15,15 @@
   "start.start": "Gespräch starten",
   "start.detecting_title": "Stellenanzeige wird gelesen",
   "start.detecting_message": "Die Stelle wird aus dem Link ermittelt …",
+  "start.cv_label": "Ihr Lebenslauf als PDF (optional)",
+  "start.cv_help": "Wir stellen zusätzlich Fragen zu Ihrem Lebenslauf und passen das Gespräch an Ihre Erfahrung an. Der Text des Lebenslaufs wird zur Analyse an den KI-Dienst gesendet und nicht gespeichert.",
+  "start.cv_analyzed": "Lebenslauf analysiert: {name}",
+  "start.cv_clear_help": "Lebenslauf entfernen",
+  "start.cv_profile": "Ihr Profil aus dem Lebenslauf",
+  "start.cv_skills": "Wichtigste Kompetenzen",
+  "start.cv_tech": "Tech-Stack",
+  "start.cv_analyzing_title": "Lebenslauf wird gelesen",
+  "start.cv_analyzing_message": "Ihre Kompetenzen und Erfahrung werden analysiert …",
 
   "dialog.no_position_title": "Keine Stelle angegeben",
   "dialog.no_position_text": "Sie haben keine Stelle angegeben, daher sind die Interviewfragen **allgemein** und nicht auf eine bestimmte Rolle zugeschnitten.",
@@ -65,5 +74,11 @@
   "error.private_host": "Links zu lokalen oder privaten Netzwerkadressen sind nicht erlaubt. Bitte prüfen Sie, ob der Link korrekt ist.",
   "error.analysis_failed": "Die Seite kann gerade nicht analysiert werden ({detail}). Bitte versuchen Sie es erneut.",
   "error.several_openings": "Auf dieser Seite stehen mehrere Stellenangebote, daher wissen wir nicht, welches Sie meinen. Bitte fügen Sie den Link zur konkreten Stellenanzeige ein.",
-  "error.no_opening": "Auf dieser Seite wurde kein Stellenangebot gefunden. Bitte prüfen Sie, ob der Link korrekt ist."
+  "error.no_opening": "Auf dieser Seite wurde kein Stellenangebot gefunden. Bitte prüfen Sie, ob der Link korrekt ist.",
+  "error.cv_too_large": "Die Datei ist zu groß (max. {max_mb} MB). Bitte laden Sie ein kleineres PDF hoch.",
+  "error.cv_not_pdf": "Diese Datei ist kein lesbares PDF. Bitte laden Sie Ihren Lebenslauf als PDF hoch.",
+  "error.cv_encrypted": "Das PDF ist passwortgeschützt. Bitte laden Sie eine ungeschützte Kopie hoch.",
+  "error.cv_no_text": "Im PDF wurde kein Text gefunden – vielleicht ist es ein eingescanntes Bild. Bitte laden Sie ein PDF mit markierbarem Text hoch.",
+  "error.cv_not_a_cv": "Dieses Dokument sieht nicht wie ein Lebenslauf aus. Bitte laden Sie Ihren Lebenslauf hoch.",
+  "error.cv_analysis_failed": "Der Lebenslauf kann gerade nicht analysiert werden ({detail}). Bitte versuchen Sie es erneut."
 }

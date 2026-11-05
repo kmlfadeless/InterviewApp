@@ -1,3 +1,5 @@
+import re
+
 import streamlit as st
 
 from interview.controllers import InterviewController
@@ -61,6 +63,52 @@ def _position_field(controller: InterviewController) -> str:
                          placeholder=t("start.position_placeholder"))
 
 
+def _md(text: str) -> str:
+    """Escape Markdown in text the LLM produced from the uploaded CV, so it renders as plain text."""
+    return re.sub(r"([\\`*_{}\[\]()#+\-.!|<>~$:])", r"\\\1", text)
+
+
+def _cv_profile(controller: InterviewController) -> None:
+    """What we read from the CV, so the candidate can check it was understood correctly."""
+    profile, t = controller.state.candidate_profile, controller.t
+    with st.expander(t("start.cv_profile")):
+        if profile.summary:
+            st.text(profile.summary)
+        if profile.skills:
+            st.markdown(f"**{t('start.cv_skills')}**")
+            lines = (f"- **{_md(s.name)}**" + (f" — {_md(s.level)}" if s.level else "") for s in profile.skills)
+            st.markdown("\n".join(lines))
+        if profile.tech_stack:
+            st.markdown(f"**{t('start.cv_tech')}**")
+            st.markdown(" ".join(f"`{tech.replace('`', '')}`" for tech in profile.tech_stack))
+
+
+def _cv_field(controller: InterviewController) -> None:
+    state, t = controller.state, controller.t
+    if state.candidate_profile:
+        # Analysed: show the result instead of the uploader; the red bin removes the CV.
+        row = st.container(key="cv_row")
+        text_col, btn_col = row.columns([0.82, 0.18], vertical_alignment="center")
+        text_col.markdown(f":green[:material/check_circle:] {t('start.cv_analyzed', name=_md(state.cv_name))}")
+        btn_col.button("", icon=":material/delete:", key="clear_cv_btn", use_container_width=True,
+                       help=t("start.cv_clear_help"), on_click=controller.clear_cv)
+        _cv_profile(controller)
+        return
+
+    def on_upload() -> None:
+        file = st.session_state.get("cv_upload")
+        if file:
+            controller.submit_cv(file.name, file.getvalue())
+        else:  # the user removed the file from the uploader
+            controller.clear_cv()
+
+    # Not rendered while a profile is shown, so Streamlit drops the widget state and it comes back empty.
+    st.file_uploader(t("start.cv_label"), type=["pdf"], key="cv_upload", help=t("start.cv_help"),
+                     on_change=on_upload)
+    if state.cv_error:
+        st.error(t(state.cv_error), icon=":material/description:")
+
+
 def render(controller: InterviewController) -> None:
     state, t = controller.state, controller.t
     # Start page only: questions are generated in the chosen language, so it is fixed afterwards.
@@ -72,12 +120,18 @@ def render(controller: InterviewController) -> None:
 
     _job_url_field(controller)
     name = _position_field(controller)
+    _cv_field(controller)
     start_clicked = st.button(t("start.start"), key="start_btn", type="primary")
 
     if state.detection_pending:
         # Runs before handling Start, so a click that also blurred the link field waits for the result.
         st.html(loading_overlay(t("start.detecting_title"), t("start.detecting_message")))
         controller.detect_position()
+        st.rerun()
+
+    if state.cv_pending:
+        st.html(loading_overlay(t("start.cv_analyzing_title"), t("start.cv_analyzing_message")))
+        controller.analyze_cv()
         st.rerun()
 
     if start_clicked:

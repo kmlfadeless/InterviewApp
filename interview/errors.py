@@ -30,3 +30,11 @@ class PositionNotFoundError(PositionDetectionError):
 
 class AmbiguousPositionError(PositionDetectionError):
     """The page lists several openings, so we can't tell which one is meant."""
+
+
+class CvAnalysisError(Exception):
+    """An uploaded CV could not be read or analysed. Carries a translatable `message` like `PositionDetectionError`."""
+
+    def __init__(self, key: str, **params: Any):
+        super().__init__(key)
+        self.message = Message(key, params)

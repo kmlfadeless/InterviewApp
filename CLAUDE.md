@@ -16,6 +16,11 @@ dict-like store).
 - The controller never touches widgets; views pass raw input values in.
 - New question type: subclass `QuestionAbstract` and add a branch in `question_view._answer_input()`.
 - LLM prompts live in `prompts/*.md`, not in code.
+- Optional CV (PDF): `CvAnalyzer` (`pdf_text.extract_pdf_text` locally via `pypdf`, then one LLM call) builds a
+  `CandidateProfile` (skills + levels, tech stack, red flags, `CvAnalyzer.QUESTION_COUNT` questions). Its questions come
+  first, on top of the generated ones; the profile also goes to `QuestionGenerator.generate(..., profile=)`, whose
+  prompt requires at least half (`min_cv_questions`) of the generated questions to be about the CV's experience.
+  CV text, like job pages, is untrusted data in prompts. Upload cap: `pdf_text.MAX_MB` = `server.maxUploadSize`.
 - `WebPageFetcher` blocks private/loopback hosts on every request, including redirects (SSRF guard for pasted
   links) — keep that when changing it.
 
@@ -27,8 +32,9 @@ dict-like store).
 
 ## Testing
 
-- Controller logic: instantiate `InterviewController({}, generator=<fake with .count and .generate(position, language)>)` —
-  plain dict store, no Streamlit or network needed.
+- Controller logic: instantiate `InterviewController({}, generator=<fake with .count and .generate(position, language,
+  profile=None)>)` (fakes for generator, detector and CV analyzer in `tests/conftest.py`) — plain dict store, no
+  Streamlit or network needed. `make_pdf(text)` in conftest builds a tiny text PDF for CV tests.
 
 ## Language
 
@@ -42,6 +48,9 @@ dict-like store).
 - The Russian option uses the white-blue-white opposition flag, not the state flag — keep it that way.
 - A posting's language is judged from the job description text only — job boards (e.g. LinkedIn) often wrap a
   posting in a UI of a different language, so the site/HTML language is not a signal.
+- A CV may be in any language; its profile and questions are produced in the app language, and a language switch
+  re-analyses it (like a detected position).
 - UI flows: `streamlit.testing.v1.AppTest.from_file("app.py")`, patching
   `interview.services.openrouter.OpenRouterConnector.complete` to return a JSON array of questions.
-  State is at `at.session_state.app_state`.
+  State is at `at.session_state.app_state`. AppTest can't drive `st.file_uploader`: set `cv_name`/`cv_data`/`cv_pending`
+  in the state and run (see `tests/test_app.py`).

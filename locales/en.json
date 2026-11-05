@@ -15,6 +15,15 @@
   "start.start": "Start interview",
   "start.detecting_title": "Reading the job posting",
   "start.detecting_message": "Detecting the position from the link…",
+  "start.cv_label": "Your CV as PDF (optional)",
+  "start.cv_help": "We'll add questions about your CV and tailor the interview to your experience. The CV text is sent to the AI service for analysis and isn't saved.",
+  "start.cv_analyzed": "CV analysed: {name}",
+  "start.cv_clear_help": "Remove the CV",
+  "start.cv_profile": "Your profile from the CV",
+  "start.cv_skills": "Key skills",
+  "start.cv_tech": "Tech stack",
+  "start.cv_analyzing_title": "Reading your CV",
+  "start.cv_analyzing_message": "Analysing your skills and experience…",
 
   "dialog.no_position_title": "No position entered",
   "dialog.no_position_text": "You didn't enter a position, so the interview questions will be **general** rather than tailored to a specific role.",
@@ -65,5 +74,11 @@
   "error.private_host": "Links to local or private network addresses are not allowed. Please check that the link is correct.",
   "error.analysis_failed": "Could not analyse the page right now ({detail}). Please try again.",
   "error.several_openings": "This page lists several job openings, so we can't tell which one you mean. Please paste the link to the specific job posting.",
-  "error.no_opening": "No job opening was found on this page. Please check that the link is correct."
+  "error.no_opening": "No job opening was found on this page. Please check that the link is correct.",
+  "error.cv_too_large": "The file is too large (max. {max_mb} MB). Please upload a smaller PDF.",
+  "error.cv_not_pdf": "This file isn't a readable PDF. Please upload your CV as a PDF.",
+  "error.cv_encrypted": "The PDF is password-protected. Please upload an unprotected copy.",
+  "error.cv_no_text": "No text was found in the PDF — it may be a scanned image. Please upload a PDF with selectable text.",
+  "error.cv_not_a_cv": "This document doesn't look like a CV. Please upload your CV.",
+  "error.cv_analysis_failed": "Could not analyse the CV right now ({detail}). Please try again."
 }

@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 from typing import List, Optional
 
+from interview.models.candidate_profile import CandidateProfile
 from interview.models.language import Language, render_prompt
 from interview.models.position import Position
 from interview.models.question import QuestionAbstract, QuestionText
@@ -30,16 +31,30 @@ class QuestionGenerator:
     def system_prompt(self, language: Language = Language.default()) -> str:
         return render_prompt(self.instructions_file.read_text(encoding="utf-8"), language)
 
-    def user_prompt(self, position: Position) -> str:
-        return (
-            f"{position.describe()}\n\n"
+    @property
+    def min_cv_questions(self) -> int:
+        """With a CV, at least half of the questions (rounded up) are about the candidate's own experience."""
+        return (self.count + 1) // 2
+
+    def user_prompt(self, position: Position, profile: Optional[CandidateProfile] = None) -> str:
+        parts = [position.describe()]
+        if profile:
+            parts += [
+                profile.describe(),
+                f"At least {self.min_cv_questions} of the {self.count} questions must be about the experience "
+                f"stated in the CV; the others may cover requirements of the position that the CV doesn't show.",
+            ]
+        parts.append(
             f"Generate {self.count} interview questions. Respond ONLY with a JSON array of "
             f"{self.count} strings, no numbering, no extra text."
         )
+        return "\n\n".join(parts)
 
-    def generate(self, position: Position, language: Language = Language.default()) -> List[QuestionAbstract]:
-        """Questions are always in `language`, even when the position text is in another one."""
-        text = self.connector.complete(self.system_prompt(language), self.user_prompt(position))
+    def generate(self, position: Position, language: Language = Language.default(),
+                 profile: Optional[CandidateProfile] = None) -> List[QuestionAbstract]:
+        """Questions are always in `language`, even when the position text is in another one.
+        With a candidate `profile` (from the CV) the questions are tailored to the candidate too."""
+        text = self.connector.complete(self.system_prompt(language), self.user_prompt(position, profile))
         texts = self._parse(text)
         if len(texts) < self.count:
             raise RuntimeError(f"Model returned {len(texts)} questions, expected {self.count}.")

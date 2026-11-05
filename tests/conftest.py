@@ -4,7 +4,7 @@ from typing import List, Optional
 
 import pytest
 
-from interview.models import Language, Position, QuestionText
+from interview.models import CandidateProfile, Language, Position, QuestionText, Skill
 
 
 class FakeConnector:
@@ -30,8 +30,9 @@ class FakeGenerator:
         self.error = error
         self.calls: List[tuple] = []
 
-    def generate(self, position: Position, language: Language = Language.default()):
-        self.calls.append((position, language))
+    def generate(self, position: Position, language: Language = Language.default(),
+                 profile: Optional[CandidateProfile] = None):
+        self.calls.append((position, language, profile))
         if self.error:
             raise self.error
         return [QuestionText(f"Question {i + 1}?") for i in range(self.count)]
@@ -52,6 +53,46 @@ class FakeDetector:
         position = self.position or Position(name="Backend Developer")
         return Position(name=position.name, source_url=raw_url, language=Language(language),
                         tech_stack=list(position.tech_stack))
+
+
+class FakeCvAnalyzer:
+    """Stands in for `CvAnalyzer`: returns a profile with two CV questions (in the requested language) or raises."""
+
+    def __init__(self, error: Optional[Exception] = None):
+        self.error = error
+        self.calls: List[tuple] = []
+
+    def analyze(self, pdf: bytes, language: Language = Language.default()) -> CandidateProfile:
+        self.calls.append((pdf, language))
+        if self.error:
+            raise self.error
+        return CandidateProfile(language=Language(language), cv_language="German",
+                                skills=[Skill("Python", "Expert, ~8 years")], tech_stack=["Python", "Django"],
+                                questions=["CV question 1?", "CV question 2?"])
+
+
+def make_pdf(text: str) -> bytes:
+    """A minimal one-page PDF whose text layer contains `text` (ASCII), so tests need no PDF fixtures."""
+    escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    stream = f"BT /F1 12 Tf 72 720 Td ({escaped}) Tj ET".encode("latin-1")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    return bytes(out)
 
 
 @pytest.fixture

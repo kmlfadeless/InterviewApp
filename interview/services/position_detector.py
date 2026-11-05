@@ -1,5 +1,3 @@
-import json
-import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -11,6 +9,7 @@ from interview.errors import (
 from interview.models.job_url import JobUrl
 from interview.models.language import Language, render_prompt
 from interview.models.position import Position
+from interview.services.llm_reply import clean_list, clean_text, parse_json_object
 from interview.services.openrouter import OpenRouterConnector
 from interview.services.web_page_fetcher import WebPage, WebPageFetcher
 
@@ -50,15 +49,15 @@ class PositionDetector:
             reply = self.connector.complete(self._system_prompt(language), self._user_prompt(page), temperature=0)
         except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side
             raise PositionDetectionError("error.analysis_failed", detail=str(exc)) from exc
-        data = self._parse_reply(reply)
+        data = parse_json_object(reply)
         return Position(
             name=self._title_from(data),
             source_url=page.url,
             language=Language(language),
-            posting_language=self._clean_text(data.get("posting_language"), self.MAX_SHORT_LENGTH),
-            company=self._clean_text(data.get("company"), self.MAX_SHORT_LENGTH),
-            seniority=self._clean_text(data.get("seniority"), self.MAX_SHORT_LENGTH),
-            summary=self._clean_text(data.get("summary"), self.MAX_SUMMARY_LENGTH),
+            posting_language=clean_text(data.get("posting_language"), self.MAX_SHORT_LENGTH),
+            company=clean_text(data.get("company"), self.MAX_SHORT_LENGTH),
+            seniority=clean_text(data.get("seniority"), self.MAX_SHORT_LENGTH),
+            summary=clean_text(data.get("summary"), self.MAX_SUMMARY_LENGTH),
             responsibilities=self._clean_list(data.get("responsibilities")),
             requirements=self._clean_list(data.get("requirements")),
             nice_to_have=self._clean_list(data.get("nice_to_have")),
@@ -78,36 +77,10 @@ class PositionDetector:
             f"Visible page text:\n{page.text}"
         )
 
-    @staticmethod
-    def _parse_reply(reply: str) -> Dict[str, Any]:
-        match = re.search(r"\{.*\}", reply, re.DOTALL)
-        try:
-            data = json.loads(match.group(0)) if match else {}
-        except json.JSONDecodeError:
-            data = {}
-        return data if isinstance(data, dict) else {}
-
-    @staticmethod
-    def _clean_text(value: Any, max_length: int) -> Optional[str]:
-        """Single-line string or None; over-long values are dropped (likely garbage), not cut."""
-        if not isinstance(value, str):
-            return None
-        text = " ".join(value.split())
-        return text if 0 < len(text) <= max_length else None
-
     @classmethod
     def _clean_list(cls, value: Any, max_length: int = 0) -> List[str]:
         """Up to MAX_LIST_ITEMS unique, non-empty strings; the page is third-party, so cap everything."""
-        if not isinstance(value, list):
-            return []
-        items: List[str] = []
-        for raw in value:
-            text = cls._clean_text(raw, max_length or cls.MAX_ITEM_LENGTH)
-            if text and text.lower() not in (i.lower() for i in items):
-                items.append(text)
-            if len(items) == cls.MAX_LIST_ITEMS:
-                break
-        return items
+        return clean_list(value, cls.MAX_LIST_ITEMS, max_length or cls.MAX_ITEM_LENGTH)
 
     def _title_from(self, data: Dict[str, Any]) -> str:
         status = str(data.get("status", "")).lower()

@@ -2,12 +2,15 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, MutableMapping, Optional, Union
 
-from interview.errors import PositionDetectionError
+from interview.errors import CvAnalysisError, PositionDetectionError
 from interview.i18n import Message, translate
+from interview.models.candidate_profile import CandidateProfile
 from interview.models.interviewer import Interviewer
 from interview.models.language import Language
 from interview.models.position import Position
 from interview.models.evaluation import InterviewResult
+from interview.models.question import QuestionText
+from interview.services.cv_analyzer import CvAnalyzer
 from interview.services.evaluator import AnswerEvaluator
 from interview.services.position_detector import PositionDetector
 from interview.services.question_generator import QuestionGenerator
@@ -36,6 +39,12 @@ class AppState:
     url_error: Optional[Message] = None
     detection_pending: bool = False  # a link was submitted; the view runs `detect_position()` next
     notice: Optional[Message] = None  # one-off message for the question page (e.g. empty answer)
+    # Optional CV (PDF) on the start page
+    cv_name: str = ""  # file name as uploaded
+    cv_data: Optional[bytes] = None  # kept to analyse it again after a language switch
+    candidate_profile: Optional[CandidateProfile] = None  # set => the CV was analysed successfully
+    cv_error: Optional[Message] = None
+    cv_pending: bool = False  # a CV was uploaded; the view runs `analyze_cv()` next
 
     @property
     def detected_title(self) -> Optional[str]:
@@ -57,11 +66,13 @@ class InterviewController:
         generator: Optional[QuestionGenerator] = None,
         evaluator: Optional[AnswerEvaluator] = None,
         detector: Optional[PositionDetector] = None,
+        cv_analyzer: Optional[CvAnalyzer] = None,
     ):
         self._store = store
         self.generator = generator or QuestionGenerator()
         self.evaluator = evaluator or AnswerEvaluator()
         self.detector = detector or PositionDetector()
+        self.cv_analyzer = cv_analyzer or CvAnalyzer()
         if self.STATE_KEY not in store:
             store[self.STATE_KEY] = AppState()
 
@@ -73,7 +84,9 @@ class InterviewController:
 
     @property
     def question_count(self) -> int:
-        return self.generator.count
+        """Generated questions plus the questions about the CV, if one was analysed."""
+        profile = self.state.candidate_profile
+        return self.generator.count + (len(profile.questions) if profile else 0)
 
     def t(self, key: Union[str, Message], **params: Any) -> str:
         """UI text in the current app language (a locale key or a `Message`)."""
@@ -119,6 +132,34 @@ class InterviewController:
         self.state.url_error = None
         self.state.detection_pending = False
 
+    # ---------- CV ----------
+
+    def submit_cv(self, name: str, data: Optional[bytes]) -> None:
+        """A CV file was uploaded (or removed: `data` None). Analysis runs in `analyze_cv()` so the view can show progress."""
+        if not data:
+            self.clear_cv()
+            return
+        self.state.cv_name = name or ""
+        self.state.cv_data = data
+        self.state.candidate_profile = None
+        self.state.cv_error = None
+        self.state.cv_pending = True
+
+    def analyze_cv(self) -> None:
+        """Slow: reads the PDF and asks the LLM for the candidate profile, in the app language."""
+        self.state.cv_pending = False
+        try:
+            self.state.candidate_profile = self.cv_analyzer.analyze(self.state.cv_data, self.state.language)
+        except CvAnalysisError as exc:
+            self.state.cv_error = exc.message
+
+    def clear_cv(self) -> None:
+        self.state.cv_name = ""
+        self.state.cv_data = None
+        self.state.candidate_profile = None
+        self.state.cv_error = None
+        self.state.cv_pending = False
+
     # ---------- language ----------
 
     def set_language(self, language: Language) -> None:
@@ -132,6 +173,9 @@ class InterviewController:
         detected = self.state.detected_position
         if detected and detected.language != language:
             self.submit_job_url(self.state.job_url)
+        profile = self.state.candidate_profile
+        if profile and profile.language != language:  # same for a CV profile
+            self.submit_cv(self.state.cv_name, self.state.cv_data)
 
     # ---------- start ----------
 
@@ -155,14 +199,17 @@ class InterviewController:
         self.state.stage = Stage.LOADING
 
     def load_questions(self) -> None:
-        """Generate the questions (slow LLM call), then go to the first question or back to start."""
+        """Generate the questions (slow LLM call), then go to the first question or back to start.
+        The questions about the CV (if any) come first, followed by the generated ones."""
+        profile = self.state.candidate_profile
         try:
-            questions = self.generator.generate(self.state.position, self.state.language)
+            questions = self.generator.generate(self.state.position, self.state.language, profile=profile)
         except Exception as exc:  # noqa: BLE001 — any API problem is reported on the start page
             self.state.error = Message("start.load_failed", {"detail": str(exc)})
             self.state.stage = Stage.START
             return
-        self.state.interviewer = Interviewer(questions)
+        cv_questions = [QuestionText(text) for text in profile.questions] if profile else []
+        self.state.interviewer = Interviewer(cv_questions + questions)
         self.state.result = None
         self.state.stage = Stage.QUESTION
 

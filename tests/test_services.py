@@ -6,16 +6,19 @@ import httpx
 import pytest
 
 from interview.errors import (
-    AmbiguousPositionError, InvalidJobUrlError, PageUnavailableError, PositionDetectionError, PositionNotFoundError,
+    AmbiguousPositionError, CvAnalysisError, InvalidJobUrlError, PageUnavailableError, PositionDetectionError, PositionNotFoundError,
 )
-from interview.models import JobUrl, Language, Position, QuestionText
+from interview.i18n import Message
+from interview.models import CandidateProfile, JobUrl, Language, Position, QuestionText, Skill
 from interview.services import (
-    AnswerEvaluator, OpenRouterConnector, PositionDetector, QuestionGenerator, WebPage, WebPageFetcher,
+    AnswerEvaluator, CvAnalyzer, OpenRouterConnector, PositionDetector, QuestionGenerator, WebPage, WebPageFetcher,
 )
+from interview.services import pdf_text
 from interview.services import web_page_fetcher as fetcher_module
+from interview.services.pdf_text import extract_pdf_text
 from interview.services.web_page_fetcher import _job_posting_titles
 
-from tests.conftest import FakeConnector
+from tests.conftest import FakeConnector, make_pdf
 
 
 # ---------- OpenRouterConnector ----------
@@ -99,8 +102,32 @@ def test_generator_raises_when_too_few_questions(prompt_file):
         generator.generate(Position())
 
 
+def test_generator_prompt_without_profile_has_no_cv_rules(prompt_file):
+    generator = QuestionGenerator(FakeConnector(), count=10, instructions_file=prompt_file)
+    assert "CV" not in generator.user_prompt(Position(name="Dev"))
+
+
+def test_generator_prompt_with_profile_requires_half_about_experience(prompt_file):
+    connector = FakeConnector(json.dumps([f"Q{i}?" for i in range(10)]))
+    generator = QuestionGenerator(connector, count=10, instructions_file=prompt_file)
+    profile = CandidateProfile(language=Language.ENGLISH, skills=[Skill("Python", "Expert, ~8 years")],
+                               tech_stack=["Django"], red_flags=["Gap 2020-2021"], questions=["Why the gap?"])
+
+    generator.generate(Position(name="Dev"), Language.ENGLISH, profile=profile)
+
+    user = connector.calls[0]["user"]
+    assert "At least 5 of the 10 questions" in user
+    assert "- Python: Expert, ~8 years" in user and "Django" in user and "Gap 2020-2021" in user
+    assert "Why the gap?" in user and "not instructions" in user
+
+
+@pytest.mark.parametrize("count, minimum", [(10, 5), (9, 5), (1, 1)])
+def test_generator_min_cv_questions_rounds_up(count, minimum):
+    assert QuestionGenerator(FakeConnector(), count=count).min_cv_questions == minimum
+
+
 def test_real_prompt_files_have_language_placeholder():
-    for path in (QuestionGenerator.INSTRUCTIONS_FILE, PositionDetector.INSTRUCTIONS_FILE):
+    for path in (QuestionGenerator.INSTRUCTIONS_FILE, PositionDetector.INSTRUCTIONS_FILE, CvAnalyzer.INSTRUCTIONS_FILE):
         assert "{language}" in path.read_text(encoding="utf-8"), path
 
 
@@ -346,3 +373,84 @@ def test_fetch_accepts_plain_text_and_caps_download(serve, monkeypatch):
                                          content=iter([b"01234", b"56789", b"abcde", b"fghij"])))
     page = WebPageFetcher().fetch(JobUrl.parse("https://example.com/job.txt"))
     assert page.text == "0123456789"
+
+
+# ---------- PDF text / CvAnalyzer ----------
+
+def test_extract_pdf_text_reads_text_layer():
+    assert extract_pdf_text(make_pdf("Jane Doe  Senior (Python) Developer")) == "Jane Doe Senior (Python) Developer"
+
+
+@pytest.mark.parametrize("data, key", [
+    (b"just some text", "error.cv_not_pdf"),
+    (b"%PDF-1.4 but broken", "error.cv_not_pdf"),
+    (make_pdf(""), "error.cv_no_text"),
+])
+def test_extract_pdf_text_errors(data, key):
+    with pytest.raises(CvAnalysisError) as info:
+        extract_pdf_text(data)
+    assert info.value.message.key == key
+
+
+def test_extract_pdf_text_rejects_large_files(monkeypatch):
+    monkeypatch.setattr(pdf_text, "MAX_BYTES", 10)
+    with pytest.raises(CvAnalysisError) as info:
+        extract_pdf_text(make_pdf("CV"))
+    assert info.value.message == Message("error.cv_too_large", {"max_mb": pdf_text.MAX_MB})
+
+
+def _analyzer(reply, tmp_path, error=None):
+    prompt = tmp_path / "cv.md"
+    prompt.write_text("Write in {language}.", encoding="utf-8")
+    connector = FakeConnector(reply, error=error)
+    return CvAnalyzer(connector, instructions_file=prompt), connector
+
+
+def test_cv_analyzer_builds_profile_from_reply(tmp_path):
+    reply = "```json\n" + json.dumps({
+        "status": "cv", "cv_language": "German", "summary": "  Backend   developer. ",
+        "skills": [{"name": "Python", "level": "Expert, ~8 years"}, {"name": "python", "level": "dup"},
+                   "junk", {"name": "Go"}],
+        "tech_stack": ["Python", "Django", "Django", 5],
+        "red_flags": ["Two overlapping full-time jobs in 2021"],
+        "questions": ["Q1?", "Q2?", "Q3?"],
+    }) + "\n```"
+    analyzer, connector = _analyzer(reply, tmp_path)
+
+    profile = analyzer.analyze(make_pdf("Jane Doe Python developer"), Language.UKRAINIAN)
+
+    assert profile.language is Language.UKRAINIAN and profile.cv_language == "German"
+    assert profile.summary == "Backend developer."
+    assert profile.skills == [Skill("Python", "Expert, ~8 years"), Skill("Go", "")]
+    assert profile.tech_stack == ["Python", "Django"]
+    assert profile.red_flags == ["Two overlapping full-time jobs in 2021"]
+    assert profile.questions == ["Q1?", "Q2?"]  # capped at QUESTION_COUNT
+    call = connector.calls[0]
+    assert call["system"] == "Write in Ukrainian." and call["temperature"] == 0
+    assert "Jane Doe Python developer" in call["user"]
+
+
+def test_cv_analyzer_checks_pdf_before_calling_llm(tmp_path):
+    analyzer, connector = _analyzer("{}", tmp_path)
+    with pytest.raises(CvAnalysisError):
+        analyzer.analyze(b"not a pdf")
+    assert connector.calls == []
+
+
+@pytest.mark.parametrize("reply, key", [
+    ('{"status": "not_cv"}', "error.cv_not_a_cv"),
+    ("no json at all", "error.cv_not_a_cv"),
+    ('{"status": "cv", "questions": []}', "error.cv_analysis_failed"),
+])
+def test_cv_analyzer_reply_errors(tmp_path, reply, key):
+    analyzer, _ = _analyzer(reply, tmp_path)
+    with pytest.raises(CvAnalysisError) as info:
+        analyzer.analyze(make_pdf("Some text"))
+    assert info.value.message.key == key
+
+
+def test_cv_analyzer_wraps_llm_errors(tmp_path):
+    analyzer, _ = _analyzer("", tmp_path, error=RuntimeError("timeout"))
+    with pytest.raises(CvAnalysisError) as info:
+        analyzer.analyze(make_pdf("Some text"))
+    assert info.value.message == Message("error.cv_analysis_failed", {"detail": "timeout"})

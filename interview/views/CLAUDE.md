@@ -19,3 +19,10 @@ on touch screens and for retrying an unchanged link) does the same → the view 
 editable fields (`job_url_input`, `position_input`). Both buttons share the `job_url_row` container, which CSS
 keeps on one row on phones. Pages rendered only by JavaScript may yield no text and
 fail as "not found".
+
+## CV upload (start page)
+
+`st.file_uploader` (`cv_upload`, PDF only) calls `submit_cv` on change (`clear_cv` when the file is removed) → the view
+shows `loading_overlay` and calls `analyze_cv`. On success the uploader is replaced by a `cv_row` (check + file name +
+red bin `clear_cv_btn`) and an expander with the profile; not rendering the uploader drops its widget state, so it comes
+back empty after the bin. LLM-produced profile text is Markdown-escaped (`_md`) or rendered with `st.text`.

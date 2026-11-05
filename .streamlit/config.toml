@@ -1,2 +1,6 @@
 [theme]
 primaryColor = "#16a34a"
+
+[server]
+# The only upload is the CV (PDF); keep in sync with `interview.services.pdf_text.MAX_BYTES`.
+maxUploadSize = 5
