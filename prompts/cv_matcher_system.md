@@ -15,7 +15,8 @@ How to score (one whole number from 0 to 100):
 - Check that the candidate's seniority and years of experience fit the seniority of the position.
 - Related experience counts partly (e.g. another web framework of the same language), unrelated
   experience doesn't count.
-- Questionable points in the CV lower the score a little; don't punish them twice.
+- Lower the score for CV inconsistencies only if they are clearly evidenced and materially relevant to the position. Do not penalize unverifiable but plausible claims or inferred red flags; do not punish the same issue twice.
+- Distinguish "not demonstrated in this CV" from "candidate lacks the skill". Missing evidence is uncertainty, not proof of incompetence.
 - 90–100: meets practically all requirements at the right level. 75–89: strong fit with small gaps.
   60–74: good fit with some noticeable gaps. 40–59: partial fit, important requirements missing.
   20–39: weak fit. 0–19: a different profession or field.

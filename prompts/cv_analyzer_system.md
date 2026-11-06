@@ -38,9 +38,9 @@ clearly derivable from it):
     or an unexplained step down in responsibility;
   - an implausibly long list of "expert" skills, buzzword stuffing, or vague responsibilities
     without any concrete result, scope or team size;
-  - claimed achievements or leadership that look exaggerated or can't be verified.
-  Write each as a short neutral statement of fact (under 25 words). Use an empty list when
-  nothing stands out — never invent problems.
+   - achievements with a concrete internal contradiction or objectively implausible claim; a claim being unverified from CV text alone is NOT a red flag.
+  Write each as a short neutral statement of fact (under 25 words). Use an empty list when nothing stands out — never invent problems. Every red flag must be supported by at least two explicitly conflicting statements or one objectively implausible statement in the CV.
+   Distinguish actual contradictions from legitimate parallel employment, part-time work, planned education, and past/future dates relative to the current date. Never infer the CV creation date from a job start date, filename or unverified metadata. When a date or status cannot be established, do not manufacture a discrepancy.
 
 Respond ONLY with JSON, no extra text:
 {

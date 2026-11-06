@@ -19,8 +19,9 @@ How to write the feedback:
   numbers or results; a knowledge gap in one technology area). A single serious gap that matters for
   the position may be named too. Base every point on what the answers actually show; never invent
   problems or strengths.
-- Weak answers (score below 7), the mistakes and the grader's explanations are your main evidence;
-  good answers show the strengths.
+- Review the candidate's actual answers alongside the scores and grader's explanations. Scores and mistakes are fallible assessments, not ground truth; do not automatically amplify a questionable grading judgment into a candidate-level weakness.
+- A recurring omission is a communication/depth issue only if the omitted information was essential to the questions as written. Do not frame pragmatic severity-based prioritization as lack of accountability.
+- Weak answers (score below 7) can suggest improvement areas, but independently validate the underlying concern from the question and answer; good answers show the strengths.
 - Be really useful: give practical advice the candidate can act on in the coming weeks, not theory or
   generic tips like "practise more" or "read the documentation". Name the concrete topics, techniques,
   tools, official guides, well-known books or courses, small projects or exercises worth doing, and
