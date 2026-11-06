@@ -6,11 +6,11 @@ from interview.errors import CvAnalysisError, CvMatchError, PositionDetectionErr
 from interview.i18n import Message, translate
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.cv_match import CvMatch
+from interview.models.interview_settings import AnswerLength, InterviewSettings
 from interview.models.interviewer import Interviewer
 from interview.models.language import Language
 from interview.models.position import Position
 from interview.models.evaluation import InterviewResult
-from interview.models.question import QuestionText
 from interview.services.cv_analyzer import CvAnalyzer
 from interview.services.cv_matcher import CvMatcher
 from interview.services.evaluator import AnswerEvaluator
@@ -33,6 +33,7 @@ class AppState:
     stage: Stage = Stage.START
     language: Language = field(default_factory=Language.default)  # app language: UI texts, LLM input and output
     position: Position = field(default_factory=Position)
+    settings: InterviewSettings = field(default_factory=InterviewSettings)  # question counts and answer length
     interviewer: Optional[Interviewer] = None
     result: Optional[InterviewResult] = None
     error: Optional[Message] = None  # shown on the start page (e.g. API failure)
@@ -93,9 +94,8 @@ class InterviewController:
 
     @property
     def question_count(self) -> int:
-        """Generated questions plus the questions about the CV, if one was analysed."""
-        profile = self.state.candidate_profile
-        return self.generator.count + (len(profile.questions) if profile else 0)
+        """Questions the interview will have with the current settings; those about the CV only if one was analysed."""
+        return self.state.settings.total(has_cv=self.state.candidate_profile is not None)
 
     def t(self, key: Union[str, Message], **params: Any) -> str:
         """UI text in the current app language (a locale key or a `Message`)."""
@@ -242,6 +242,14 @@ class InterviewController:
         if profile and profile.language != language:  # same for a CV profile
             self.submit_cv(self.state.cv_name, self.state.cv_data)
 
+    # ---------- settings ----------
+
+    def update_settings(self, cv_questions: int, hard_questions: int, soft_questions: int,
+                        answer_length: AnswerLength) -> None:
+        """The start-page sliders (start page only); counts are clamped to 0..`InterviewSettings.MAX_PER_CATEGORY`."""
+        if self.state.stage == Stage.START:
+            self.state.settings = InterviewSettings(cv_questions, hard_questions, soft_questions, answer_length)
+
     # ---------- start ----------
 
     def start(self, position_name: str, description: str = "") -> bool:
@@ -249,7 +257,11 @@ class InterviewController:
 
         A position detected from a job link (title + posting details) takes precedence over
         `position_name` and `description`; a manually typed title may come with a typed job description.
+        With no questions chosen in the settings it stays on the start page with an error.
         """
+        if not self.question_count:
+            self.state.error = Message("start.no_questions")
+            return False
         if self.state.detected_position:
             self.state.position = self.state.detected_position
         else:
@@ -265,16 +277,15 @@ class InterviewController:
 
     def load_questions(self) -> None:
         """Generate the questions (slow LLM call), then go to the first question or back to start.
-        The questions about the CV (if any) come first, followed by the generated ones."""
-        profile = self.state.candidate_profile
+        The questions about the CV (if any) come first, then hard-skill and soft-skill ones."""
         try:
-            questions = self.generator.generate(self.state.position, self.state.language, profile=profile)
+            questions = self.generator.generate(self.state.position, self.state.language,
+                                                profile=self.state.candidate_profile, settings=self.state.settings)
         except Exception as exc:  # noqa: BLE001 — any API problem is reported on the start page
             self.state.error = Message("start.load_failed", {"detail": str(exc)})
             self.state.stage = Stage.START
             return
-        cv_questions = [QuestionText(text, about_cv=True) for text in profile.questions] if profile else []
-        self.state.interviewer = Interviewer(cv_questions + questions)
+        self.state.interviewer = Interviewer(questions)
         self.state.result = None
         self.state.stage = Stage.QUESTION
 
@@ -310,10 +321,12 @@ class InterviewController:
         Answers that can't be evaluated are marked as such by the evaluator, so this never fails."""
         state = self.state
         state.result = self.evaluator.evaluate_all(state.interviewer.questions, state.position, state.language,
-                                                   profile=state.candidate_profile)
+                                                   profile=state.candidate_profile,
+                                                   answer_length=state.settings.answer_length)
         state.stage = Stage.RESULTS
 
     # ---------- restart ----------
 
     def restart(self) -> None:
-        self._store[self.STATE_KEY] = AppState(language=self.state.language)  # the language is a user setting
+        # The language and the interview settings are the user's choices: kept for the next interview.
+        self._store[self.STATE_KEY] = AppState(language=self.state.language, settings=self.state.settings)

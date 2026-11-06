@@ -1,7 +1,16 @@
 from abc import ABC, abstractmethod
+from enum import Enum
 from typing import Any, Optional
 
 from interview.i18n import Message
+
+
+class QuestionCategory(str, Enum):
+    """What a question checks; the order here is the order they are asked in."""
+
+    CV = "cv"  # the experience the candidate's own CV claims
+    HARD = "hard"  # hard skills: professional/technical knowledge the job requires
+    SOFT = "soft"  # soft skills: communication, teamwork, responsibility, handling situations
 
 
 class QuestionAbstract(ABC):
@@ -10,11 +19,15 @@ class QuestionAbstract(ABC):
     Subclasses define what kind of answer is expected (free text, options, ...).
     """
 
-    def __init__(self, text: str, about_cv: bool = False):
+    def __init__(self, text: str, category: QuestionCategory = QuestionCategory.HARD):
         self.text = text.strip()
         self.answer: Any = None
-        # Asked about the candidate's own CV: the facts can't be checked, only plausibility and correctness.
-        self.about_cv = about_cv
+        self.category = QuestionCategory(category)
+
+    @property
+    def about_cv(self) -> bool:
+        """Asked about the candidate's own CV: the facts can't be checked, only plausibility and correctness."""
+        return self.category == QuestionCategory.CV
 
     @property
     @abstractmethod
@@ -49,8 +62,8 @@ class QuestionText(QuestionAbstract):
 
     answer_type = "text"
 
-    def __init__(self, text: str, answer: str = "", about_cv: bool = False):
-        super().__init__(text, about_cv=about_cv)
+    def __init__(self, text: str, answer: str = "", category: QuestionCategory = QuestionCategory.HARD):
+        super().__init__(text, category=category)
         self.answer = answer
 
     def validate(self, answer: Any) -> Optional[Message]:

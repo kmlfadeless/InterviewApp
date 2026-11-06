@@ -8,14 +8,18 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from interview.controllers import Stage
-from interview.models import Language, Position
-from interview.services.question_generator import QuestionGenerator
+from interview.models import AnswerLength, InterviewSettings, Language, Position
 
 from tests.conftest import make_pdf
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
-COUNT = QuestionGenerator.DEFAULT_COUNT
-QUESTIONS = json.dumps([f"Question {i + 1}?" for i in range(COUNT)])
+DEFAULTS = InterviewSettings()
+COUNT = DEFAULTS.total(has_cv=False)  # hard + soft skills
+QUESTIONS = json.dumps({
+    "cv": [f"CV question {i + 1}?" for i in range(DEFAULTS.cv_questions)],
+    "hard": [f"Question {i + 1}?" for i in range(DEFAULTS.hard_questions)],
+    "soft": [f"Question {DEFAULTS.hard_questions + i + 1}?" for i in range(DEFAULTS.soft_questions)],
+})
 
 
 EVALUATION = json.dumps({"score": 6, "explanation": "Partly right.",
@@ -45,11 +49,25 @@ def _state(at):
     return at.session_state.app_state
 
 
+def _pin_stale_settings(at):
+    """Start -> loading -> question reruns happen inside one AppTest run, so the tree keeps the start page's settings
+    sliders as stale elements (a browser drops them). Their widget state is gone, and AppTest reads it when sending
+    the next run: pin their values so it doesn't have to."""
+    settings = _state(at).settings
+    values = {"cv_questions_slider": settings.cv_questions, "hard_questions_slider": settings.hard_questions,
+              "soft_questions_slider": settings.soft_questions, "answer_length_slider": settings.answer_length}
+    for widget in list(at.slider) + list(at.select_slider):
+        if widget.key in values:
+            widget.set_value(values[widget.key])
+
+
 def _start(at, name="Python Developer"):
     at.text_input(key="position_input").input(name)
     at.button(key="start_btn").click().run()
     if _state(at).stage == Stage.LOADING:
         at.run()
+    if _state(at).stage != Stage.START:
+        _pin_stale_settings(at)
 
 
 def test_start_page_renders(at):
@@ -139,12 +157,37 @@ def test_language_switch_translates_ui_and_prompt(at, llm):
     assert "lang_de" not in [b.key for b in at.button]  # switcher only on the start page
 
 
+
+# ---------- settings ----------
+
+def test_settings_sliders_change_the_interview(at, llm):
+    assert at.slider(key="cv_questions_slider").disabled  # no CV yet
+    at.slider(key="hard_questions_slider").set_value(1)
+    at.slider(key="soft_questions_slider").set_value(1)
+    at.select_slider(key="answer_length_slider").set_value(AnswerLength.SHORT).run()
+    assert not at.exception
+    assert _state(at).settings == InterviewSettings(DEFAULTS.cv_questions, 1, 1, AnswerLength.SHORT)
+    assert "You will get 2 interview questions" in at.markdown[0].value
+    assert any(c.value == "A few sentences per answer." for c in at.caption)
+
+    _start(at)
+    assert _state(at).interviewer.count == 2
+    user_prompt = llm.call_args.args[1]
+    assert "1 hard-skill questions" in user_prompt and "SHORT answers" in user_prompt
+
+
+def test_no_questions_disables_start(at):
+    at.slider(key="hard_questions_slider").set_value(0)
+    at.slider(key="soft_questions_slider").set_value(0).run()
+    assert at.button(key="start_btn").disabled
+    assert at.warning[0].value == "Choose at least one question."
+
 # ---------- CV ----------
 
 CV_REPLY = json.dumps({
     "status": "cv", "cv_language": "German", "summary": "Backend developer.",
     "skills": [{"name": "Python", "level": "Expert, ~8 years"}], "tech_stack": ["Django"],
-    "red_flags": ["Gap 2020-2021"], "questions": ["What did you do in 2020?", "Describe your Django project."],
+    "red_flags": ["Gap 2020-2021"],
 })
 
 
@@ -172,16 +215,18 @@ def _upload_cv(at, llm):
 def test_cv_upload_shows_profile_and_adds_questions(at, llm):
     _upload_cv(at, llm)
     state = _state(at)
-    assert state.candidate_profile.questions == ["What did you do in 2020?", "Describe your Django project."]
+    assert state.candidate_profile.red_flags == ["Gap 2020-2021"]
+    assert not at.slider(key="cv_questions_slider").disabled
     assert any("CV analysed: cv" in m.value for m in at.markdown)
     assert any("Python" in m.value and "Expert" in m.value for m in at.markdown)
     assert f"You will get {COUNT + 2} interview questions" in at.markdown[0].value
 
     _start(at)
     assert _state(at).interviewer.count == COUNT + 2
-    assert at.subheader[0].value == "1. What did you do in 2020?"
+    assert at.subheader[0].value == "1. CV question 1?"
     user_prompt = llm.call_args.args[1]
-    assert "Python: Expert, ~8 years" in user_prompt and "At least 5 of the 10" in user_prompt
+    assert "Python: Expert, ~8 years" in user_prompt and "Gap 2020-2021" in user_prompt
+    assert "2 questions about the experience the candidate's CV claims" in user_prompt
 
 
 def test_cv_can_be_removed(at, llm):

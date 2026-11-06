@@ -16,10 +16,17 @@ dict-like store).
 - The controller never touches widgets; views pass raw input values in.
 - New question type: subclass `QuestionAbstract` and add a branch in `question_view._answer_input()`.
 - LLM prompts live in `prompts/*.md`, not in code.
+- Interview settings (start page sliders → `controller.update_settings`, kept on restart): `InterviewSettings` holds
+  how many questions about the CV / hard skills / soft skills (0–`MAX_PER_CATEGORY` = 20 each) and the
+  `AnswerLength` (short/standard/detailed: how much the candidate must write, not technical difficulty; its
+  `prompt_hint` goes to both the generator and the evaluator). CV questions only count when a CV was analysed;
+  with 0 questions in total Start is disabled.
+- Questions: `QuestionGenerator.generate(position, language, profile=, settings=)` makes one LLM call returning a JSON
+  object with one list per `QuestionCategory` (`cv`, `hard`, `soft`); questions come back in that order, tagged with
+  their category (one retry when a category comes back short).
 - Optional CV (PDF): `CvAnalyzer` (`pdf_text.extract_pdf_text` locally via `pypdf`, then one LLM call) builds a
-  `CandidateProfile` (skills + levels, tech stack, red flags, `CvAnalyzer.QUESTION_COUNT` questions). Its questions come
-  first, on top of the generated ones; the profile also goes to `QuestionGenerator.generate(..., profile=)`, whose
-  prompt requires at least half (`min_cv_questions`) of the generated questions to be about the CV's experience.
+  `CandidateProfile` (skills + levels, tech stack, red flags — no questions). The profile goes to the generator,
+  which writes the CV questions from it and tailors the others to the candidate.
   CV text, like job pages and typed job descriptions, is untrusted data in prompts. Upload cap: `pdf_text.MAX_MB` = `server.maxUploadSize`.
 - CV match (start page): `CvMatcher` makes one LLM call (prompt `cv_matcher_system.md`) and scores 0–100 how well the
   analysed CV fits `controller.match_target()`. That is the position detected from the link (precise), else the typed
@@ -28,9 +35,10 @@ dict-like store).
   compare to. The result and any error are cached under `cv_match_for` (language + position text); a new CV or a
   language switch resets them.
 - Answers: `AnswerEvaluator` (prompt `answer_evaluator_system.md`) makes one LLM call per answer, in parallel, after the
-  last question (stage `EVALUATING`, behind the loading overlay). Criteria: relevance, correctness, depth. It returns a 0–10
-  score, an explanation, `Mistake`s (wrong/correct) and an expected answer for weak ones. CV questions
-  (`QuestionAbstract.about_cv`) are judged for technical correctness and HR plausibility. The answer `test` gets a random score
+  last question (stage `EVALUATING`, behind the loading overlay). Criteria: relevance, correctness, depth (relative to
+  the chosen answer length). It returns a 0–10 score, an explanation, `Mistake`s (wrong/correct) and an expected answer
+  for weak ones. CV and soft-skill questions (`QuestionAbstract.category`) are judged for technical correctness and HR
+  plausibility. The answer `test` gets a random score
   with no LLM call. A failed evaluation has `score=None` and is left out of `InterviewResult.total`/`max_total` (10 per
   evaluated answer). The score card's bands are percentages of that maximum.
 - `WebPageFetcher` blocks private/loopback hosts on every request, including redirects (SSRF guard for pasted
@@ -44,8 +52,8 @@ dict-like store).
 
 ## Testing
 
-- Controller logic: instantiate `InterviewController({}, generator=<fake with .count and .generate(position, language,
-  profile=None)>)` (fakes for generator, evaluator, detector, CV analyzer and CV matcher in `tests/conftest.py`) — plain dict store, no
+- Controller logic: instantiate `InterviewController({}, generator=<fake with .generate(position, language,
+  profile=None, settings=None)>)` (fakes for generator, evaluator, detector, CV analyzer and CV matcher in `tests/conftest.py`) — plain dict store, no
   Streamlit or network needed. `make_pdf(text)` in conftest builds a tiny text PDF for CV tests.
 
 ## Language

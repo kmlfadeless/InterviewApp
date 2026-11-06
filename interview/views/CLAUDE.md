@@ -32,3 +32,13 @@ back empty after the bin. LLM-produced profile text is Markdown-escaped (`_md`) 
 Below the profile, `_cv_match` shows the CV-vs-position score card (`score_card(score, 100, aria_label=...)`) in the
 `cv_match` container. The LLM call runs at the end of `render`, only when Start wasn't clicked (so committing a title by
 clicking Start doesn't wait for it): `needs_cv_match(name)` → `loading_overlay` → `match_cv(name)` → rerun.
+
+## Interview settings (start page)
+
+`_settings` renders the `settings` container (below the CV match, above Start): three `st.slider`s
+(`cv_questions_slider` — disabled without an analysed CV —, `hard_questions_slider`, `soft_questions_slider`) and an
+`st.select_slider` (`answer_length_slider`, options `AnswerLength`). They report through one `on_change` callback
+(`update_settings`), so the question count in the intro is current in the same run. The select slider's labels are
+computed up front because Streamlit may call `format_func` outside the script run. In AppTest the settings sliders stay
+in the tree as stale elements after Start (see `_pin_stale_settings` in `tests/test_app.py`). The question page sizes
+the answer box by the answer length.

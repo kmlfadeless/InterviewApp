@@ -1,14 +1,17 @@
 import streamlit as st
 
 from interview.controllers import InterviewController
-from interview.models import QuestionAbstract, QuestionText
+from interview.models import AnswerLength, QuestionAbstract, QuestionText
+
+# Room for the answer the interview asks for (start-page setting).
+_ANSWER_HEIGHT = {AnswerLength.SHORT: 120, AnswerLength.STANDARD: 200, AnswerLength.DETAILED: 340}
 
 
-def _answer_input(question: QuestionAbstract, key: str, label: str) -> None:
+def _answer_input(question: QuestionAbstract, key: str, label: str, height: int) -> None:
     """Render the input widget matching the question type."""
     if isinstance(question, QuestionText):
         # Recreated per question and pre-filled from the model, so answers survive navigation.
-        st.text_area(label, value=question.answer, key=key, height=200)
+        st.text_area(label, value=question.answer, key=key, height=height)
         return
     raise TypeError(f"No input widget for {type(question).__name__}")
 
@@ -31,7 +34,7 @@ def render(controller: InterviewController) -> None:
     st.caption(t("question.position", title=position_title(controller)))
     st.progress(i / interviewer.count, text=t("question.progress", number=i + 1, total=interviewer.count))
     st.subheader(f"{i + 1}. {question.text}")
-    _answer_input(question, answer_key, t("question.answer_label"))
+    _answer_input(question, answer_key, t("question.answer_label"), _ANSWER_HEIGHT[state.settings.answer_length])
 
     # Callbacks run before the next rerun and read the widget's latest value from session state.
     def on_back() -> None:

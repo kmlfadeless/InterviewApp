@@ -5,7 +5,10 @@ from typing import List, Optional
 import pytest
 
 from interview.errors import CvMatchError
-from interview.models import CandidateProfile, CvMatch, Evaluation, InterviewResult, Language, Position, QuestionText, Skill
+from interview.models import (
+    AnswerLength, CandidateProfile, CvMatch, Evaluation, InterviewResult, InterviewSettings, Language, Position, QuestionCategory,
+    QuestionText, Skill,
+)
 
 
 class FakeConnector:
@@ -24,19 +27,24 @@ class FakeConnector:
 
 
 class FakeGenerator:
-    """Stands in for `QuestionGenerator` in controller tests."""
+    """Stands in for `QuestionGenerator` in controller tests: as many questions per category as the settings say,
+    "CV question 1?"… about the CV first, then "Question 1?"… (hard skills, then soft skills)."""
 
-    def __init__(self, count: int = 3, error: Optional[Exception] = None):
-        self.count = count
+    def __init__(self, error: Optional[Exception] = None):
         self.error = error
         self.calls: List[tuple] = []
 
     def generate(self, position: Position, language: Language = Language.default(),
-                 profile: Optional[CandidateProfile] = None):
-        self.calls.append((position, language, profile))
+                 profile: Optional[CandidateProfile] = None, settings: Optional[InterviewSettings] = None):
+        self.calls.append((position, language, profile, settings))
         if self.error:
             raise self.error
-        return [QuestionText(f"Question {i + 1}?") for i in range(self.count)]
+        counts = (settings or InterviewSettings()).counts(has_cv=profile is not None)
+        cv = [QuestionText(f"CV question {i + 1}?", category=QuestionCategory.CV)
+              for i in range(counts.get(QuestionCategory.CV, 0))]
+        other = [category for category in (QuestionCategory.HARD, QuestionCategory.SOFT)
+                 for _ in range(counts.get(category, 0))]
+        return cv + [QuestionText(f"Question {i + 1}?", category=category) for i, category in enumerate(other)]
 
 
 class FakeEvaluator:
@@ -47,8 +55,9 @@ class FakeEvaluator:
         self.calls: List[tuple] = []
 
     def evaluate_all(self, questions, position: Position, language: Language = Language.default(),
-                     profile: Optional[CandidateProfile] = None) -> InterviewResult:
-        self.calls.append((list(questions), position, language, profile))
+                     profile: Optional[CandidateProfile] = None,
+                     answer_length: AnswerLength = AnswerLength.STANDARD) -> InterviewResult:
+        self.calls.append((list(questions), position, language, profile, answer_length))
         return InterviewResult([Evaluation(q, self.score, f"Comment in {Language(language).value}") for q in questions])
 
 
@@ -86,7 +95,7 @@ class FakeDetector:
 
 
 class FakeCvAnalyzer:
-    """Stands in for `CvAnalyzer`: returns a profile with two CV questions (in the requested language) or raises."""
+    """Stands in for `CvAnalyzer`: returns a profile (in the requested language) or raises."""
 
     def __init__(self, error: Optional[Exception] = None):
         self.error = error
@@ -97,8 +106,7 @@ class FakeCvAnalyzer:
         if self.error:
             raise self.error
         return CandidateProfile(language=Language(language), cv_language="German",
-                                skills=[Skill("Python", "Expert, ~8 years")], tech_stack=["Python", "Django"],
-                                questions=["CV question 1?", "CV question 2?"])
+                                skills=[Skill("Python", "Expert, ~8 years")], tech_stack=["Python", "Django"])
 
 
 def make_pdf(text: str) -> bytes:

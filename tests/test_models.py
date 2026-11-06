@@ -3,7 +3,8 @@ import pytest
 from interview.errors import InvalidJobUrlError
 from interview.i18n import Message
 from interview.models import (
-    Evaluation, InterviewResult, Interviewer, JobUrl, Language, Position, QuestionText,
+    AnswerLength, Evaluation, InterviewResult, InterviewSettings, Interviewer, JobUrl, Language, Position, QuestionCategory,
+    QuestionText,
 )
 from interview.models.language import render_prompt
 
@@ -194,7 +195,18 @@ def test_interview_result_max_grows_with_question_count():
 
 def test_cv_flag_on_questions():
     assert QuestionText("Q").about_cv is False
-    assert QuestionText("Q", about_cv=True).about_cv is True
+    assert QuestionText("Q", category=QuestionCategory.CV).about_cv is True
+    assert QuestionText("Q", category="soft").category is QuestionCategory.SOFT
+
+
+def test_interview_settings_counts_and_clamping():
+    settings = InterviewSettings(cv_questions=3, hard_questions=0, soft_questions=99, answer_length="short")
+    assert settings.soft_questions == InterviewSettings.MAX_PER_CATEGORY == 20
+    assert settings.answer_length is AnswerLength.SHORT
+    assert settings.counts(has_cv=True) == {QuestionCategory.CV: 3, QuestionCategory.SOFT: 20}
+    assert list(settings.counts(has_cv=True)) == [QuestionCategory.CV, QuestionCategory.SOFT]
+    assert settings.total(has_cv=False) == 20
+    assert InterviewSettings(cv_questions=5, hard_questions=0, soft_questions=0).total(has_cv=False) == 0
 
 
 def test_interview_result_empty_has_no_percent():

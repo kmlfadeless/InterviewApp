@@ -3,14 +3,14 @@ import pytest
 from interview.controllers import AppState, InterviewController, Stage
 from interview.errors import CvAnalysisError, CvMatchError, PageUnavailableError
 from interview.i18n import Message
-from interview.models import Language, Position
+from interview.models import AnswerLength, InterviewSettings, Language, Position, QuestionCategory
 
 from tests.conftest import FakeCvAnalyzer, FakeCvMatcher, FakeDetector, FakeEvaluator, FakeGenerator
 
 
 @pytest.fixture
 def generator():
-    return FakeGenerator(count=3)
+    return FakeGenerator()
 
 
 @pytest.fixture
@@ -35,8 +35,11 @@ def cv_matcher():
 
 @pytest.fixture
 def controller(generator, detector, cv_analyzer, evaluator, cv_matcher):
-    return InterviewController({}, generator=generator, detector=detector, cv_analyzer=cv_analyzer,
-                               evaluator=evaluator, cv_matcher=cv_matcher)
+    controller = InterviewController({}, generator=generator, detector=detector, cv_analyzer=cv_analyzer,
+                                     evaluator=evaluator, cv_matcher=cv_matcher)
+    # 3 questions without a CV (2 hard + 1 soft), 5 with one
+    controller.update_settings(2, 2, 1, AnswerLength.STANDARD)
+    return controller
 
 
 def _start_interview(controller, name="Python Developer"):
@@ -123,7 +126,7 @@ def test_load_questions_success(controller, generator):
     controller.load_questions()
     assert controller.state.stage == Stage.QUESTION
     assert controller.state.interviewer.count == 3
-    assert generator.calls == [(controller.state.position, Language.UKRAINIAN, None)]
+    assert generator.calls == [(controller.state.position, Language.UKRAINIAN, None, controller.state.settings)]
 
 
 def test_load_questions_failure_returns_to_start_with_error():
@@ -187,21 +190,63 @@ def test_evaluation_gets_app_language_position_and_profile(controller, evaluator
     for i in range(controller.state.interviewer.count):
         controller.go_next(f"answer {i}")
     controller.evaluate_answers()
-    questions, position, language, profile = evaluator.calls[0]
-    assert language is Language.GERMAN
+    questions, position, language, profile, answer_length = evaluator.calls[0]
+    assert language is Language.GERMAN and answer_length is AnswerLength.STANDARD
     assert position.name == "Python Developer"
     assert profile is controller.state.candidate_profile
     # CV questions come first and are marked, so they are judged as experience questions
     assert [q.about_cv for q in questions] == [True, True, False, False, False]
+    assert questions[-1].category is QuestionCategory.SOFT
 
 
-def test_restart_resets_state_but_keeps_language(controller):
+def test_restart_resets_state_but_keeps_language_and_settings(controller):
     controller.set_language(Language.RUSSIAN)
+    settings = controller.state.settings
     _start_interview(controller)
     controller.restart()
     assert controller.state.stage == Stage.START
     assert controller.state.interviewer is None
     assert controller.state.language == Language.RUSSIAN
+    assert controller.state.settings == settings
+
+
+# ---------- settings ----------
+
+def test_default_settings():
+    controller = InterviewController({}, generator=FakeGenerator(), detector=FakeDetector())
+    assert controller.state.settings == InterviewSettings(2, 7, 3, AnswerLength.STANDARD)
+    assert controller.question_count == 10  # no CV: its questions aren't counted
+
+
+def test_update_settings_clamps_counts(controller):
+    controller.update_settings(-1, 25, 4, "detailed")
+    assert controller.state.settings == InterviewSettings(0, 20, 4, AnswerLength.DETAILED)
+    assert controller.question_count == 24
+
+
+def test_settings_are_passed_to_generator_and_evaluator(controller, generator, evaluator):
+    controller.update_settings(2, 1, 3, AnswerLength.SHORT)
+    _start_interview(controller)
+    assert generator.calls[0][3] == InterviewSettings(2, 1, 3, AnswerLength.SHORT)
+    questions = controller.state.interviewer.questions
+    assert [q.category for q in questions] == [QuestionCategory.HARD] + [QuestionCategory.SOFT] * 3
+    for i in range(len(questions)):
+        controller.go_next(f"answer {i}")
+    controller.evaluate_answers()
+    assert evaluator.calls[0][4] is AnswerLength.SHORT
+
+
+def test_settings_only_change_on_start_page(controller):
+    _start_interview(controller)
+    controller.update_settings(1, 1, 1, AnswerLength.SHORT)
+    assert controller.state.settings == InterviewSettings(2, 2, 1, AnswerLength.STANDARD)
+
+
+def test_start_without_questions_stays_with_error(controller, generator):
+    controller.update_settings(5, 0, 0, AnswerLength.STANDARD)  # CV questions, but no CV
+    assert controller.start("Dev") is False
+    assert controller.state.stage == Stage.START
+    assert controller.state.error == Message("start.no_questions")
 
 
 # ---------- job link ----------
@@ -320,7 +365,7 @@ def test_submit_cv_without_data_clears_it(controller):
 def test_analyze_cv_success_adds_cv_questions_to_count(controller, cv_analyzer):
     _upload_cv(controller)
     assert controller.state.cv_pending is False
-    assert controller.state.candidate_profile.questions == ["CV question 1?", "CV question 2?"]
+    assert controller.state.candidate_profile is not None
     assert cv_analyzer.calls == [(b"%PDF-cv", Language.ENGLISH)]
     assert controller.question_count == 3 + 2
 

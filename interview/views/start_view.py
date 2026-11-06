@@ -3,7 +3,7 @@ import re
 import streamlit as st
 
 from interview.controllers import InterviewController
-from interview.models import CvMatch, Position
+from interview.models import AnswerLength, CvMatch, InterviewSettings, Position
 from interview.views.components import language_switcher, loading_overlay, score_card
 
 
@@ -165,6 +165,41 @@ def _cv_match(controller: InterviewController, position_name: str, description: 
         score_card(match.score, CvMatch.MAX_SCORE, translate=t, aria_label=t("start.cv_match_title"))
 
 
+_SETTING_KEYS = ("cv_questions_slider", "hard_questions_slider", "soft_questions_slider", "answer_length_slider")
+
+
+def _settings(controller: InterviewController) -> None:
+    """How many questions of each category and how long the answers should be. The sliders report through `on_change`
+    (which runs before the script), so the question count shown above them is already up to date."""
+    state, t = controller.state, controller.t
+    settings, has_cv = state.settings, state.candidate_profile is not None
+
+    def on_change() -> None:
+        # A key may be missing when the callback runs after the start page is gone: keep the current value then.
+        current = controller.state.settings
+        defaults = (current.cv_questions, current.hard_questions, current.soft_questions, current.answer_length)
+        controller.update_settings(*(st.session_state.get(key, value) for key, value in zip(_SETTING_KEYS, defaults)))
+
+    with st.container(key="settings"):
+        st.subheader(t("start.settings_title"), anchor=False)
+        st.caption(t("start.settings_intro"))
+        limit = InterviewSettings.MAX_PER_CATEGORY
+        st.slider(t("start.cv_questions"), 0, limit, settings.cv_questions, key=_SETTING_KEYS[0], on_change=on_change,
+                  disabled=not has_cv, help=t("start.cv_questions_help" if has_cv else "start.cv_questions_no_cv"))
+        st.slider(t("start.hard_questions"), 0, limit, settings.hard_questions, key=_SETTING_KEYS[1],
+                  on_change=on_change, help=t("start.hard_questions_help"))
+        st.slider(t("start.soft_questions"), 0, limit, settings.soft_questions, key=_SETTING_KEYS[2],
+                  on_change=on_change, help=t("start.soft_questions_help"))
+        # Labels computed up front: Streamlit may call format_func outside this script run.
+        labels = {length: t(f"length.{length.value}") for length in AnswerLength}
+        st.select_slider(t("start.answer_length"), options=list(AnswerLength), value=settings.answer_length,
+                         format_func=labels.__getitem__, key=_SETTING_KEYS[3],
+                         on_change=on_change, help=t("start.answer_length_help"))
+        st.caption(t(f"length.{settings.answer_length.value}_hint"))
+        if not controller.question_count:
+            st.warning(t("start.no_questions"), icon=":material/warning:")
+
+
 def render(controller: InterviewController) -> None:
     state, t = controller.state, controller.t
     # Start page only: questions are generated in the chosen language, so it is fixed afterwards.
@@ -180,8 +215,10 @@ def render(controller: InterviewController) -> None:
     description = _description_field(controller)
     _cv_field(controller)
     _cv_match(controller, name, description)
+    _settings(controller)
     with st.container(horizontal_alignment="center"):
-        start_clicked = st.button(t("start.start"), key="start_btn", type="primary")
+        start_clicked = st.button(t("start.start"), key="start_btn", type="primary",
+                                  disabled=not controller.question_count)
 
     if state.detection_pending:
         # Runs before handling Start, so a click that also blurred the link field waits for the result.

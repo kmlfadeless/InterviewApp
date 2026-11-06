@@ -9,7 +9,10 @@ from interview.errors import (
     AmbiguousPositionError, CvAnalysisError, CvMatchError, InvalidJobUrlError, PageUnavailableError, PositionDetectionError, PositionNotFoundError,
 )
 from interview.i18n import Message, translate
-from interview.models import CandidateProfile, JobUrl, Language, Mistake, Position, QuestionText, Skill
+from interview.models import (
+    AnswerLength, CandidateProfile, InterviewSettings, JobUrl, Language, Mistake, Position, QuestionCategory, QuestionText,
+    Skill,
+)
 from interview.services import (
     AnswerEvaluator, CvAnalyzer, CvMatcher, OpenRouterConnector, PositionDetector, QuestionGenerator, WebPage, WebPageFetcher,
 )
@@ -79,10 +82,20 @@ def test_evaluator_parses_llm_reply():
 def test_evaluator_marks_cv_questions_and_passes_profile():
     connector = FakeConnector(reply=EVAL_REPLY)
     profile = CandidateProfile(language=Language.ENGLISH, skills=[Skill("Python", "Expert")])
-    question = QuestionText("Tell us about your Django project", answer="I built ...", about_cv=True)
-    AnswerEvaluator(connector=connector).evaluate(question, Position(name="Dev"), profile=profile)
+    question = QuestionText("Tell us about your Django project", answer="I built ...", category=QuestionCategory.CV)
+    AnswerEvaluator(connector=connector).evaluate(question, Position(name="Dev"), profile=profile,
+                                                  answer_length=AnswerLength.DETAILED)
     user = connector.calls[0]["user"]
     assert "Question kind: experience" in user and "Python: Expert" in user
+    assert AnswerLength.DETAILED.prompt_hint in user
+
+
+def test_evaluator_marks_soft_skill_questions():
+    connector = FakeConnector(reply=EVAL_REPLY)
+    question = QuestionText("Tell us about a conflict", answer="...", category=QuestionCategory.SOFT)
+    AnswerEvaluator(connector=connector).evaluate(question, Position(name="Dev"))
+    user = connector.calls[0]["user"]
+    assert "Question kind: soft skills" in user and AnswerLength.STANDARD.prompt_hint in user
 
 
 @pytest.mark.parametrize("raw, expected", [(7, 7), ("8", 8), (6.6, 7), (15, 10), (-2, 0)])
@@ -144,65 +157,68 @@ def prompt_file(tmp_path):
     return path
 
 
-def test_generator_parses_json_array_and_trims_to_count(prompt_file):
-    connector = FakeConnector('Sure! ["Q1?", " Q2? ", "", "Q3?", "Q4?"]')
-    generator = QuestionGenerator(connector, count=3, instructions_file=prompt_file)
+def _gen_reply(**categories):
+    return "Sure! " + json.dumps(categories)
 
-    questions = generator.generate(Position(name="Dev"), Language.GERMAN)
 
-    assert [q.text for q in questions] == ["Q1?", "Q2?", "Q3?"]
+def test_generator_parses_categories_in_order_and_trims_to_counts(prompt_file):
+    connector = FakeConnector(_gen_reply(soft=["S1?", "S2?"], hard=["H1?", " H2? ", "", "H3?"], cv=["C1?"]))
+    generator = QuestionGenerator(connector, instructions_file=prompt_file)
+    settings = InterviewSettings(cv_questions=5, hard_questions=2, soft_questions=1)
+
+    questions = generator.generate(Position(name="Dev"), Language.GERMAN, settings=settings)
+
+    # no profile: no CV questions, even though the reply has some
+    assert [(q.text, q.category) for q in questions] == [
+        ("H1?", QuestionCategory.HARD), ("H2?", QuestionCategory.HARD), ("S1?", QuestionCategory.SOFT)]
     assert all(isinstance(q, QuestionText) for q in questions)
     call = connector.calls[0]
     assert call["system"] == "Ask in German."
-    assert "Dev" in call["user"] and "3 interview questions" in call["user"]
+    assert "Dev" in call["user"] and '2 hard-skill questions ("hard"), 1 soft-skill questions ("soft")' in call["user"]
+    assert '"cv"' not in call["user"]
 
 
-def test_generator_falls_back_to_numbered_lines(prompt_file):
-    reply = "1. First?\n2) Second?\n- Third?\n\n* Fourth?"
-    generator = QuestionGenerator(FakeConnector(reply), count=4, instructions_file=prompt_file)
-    assert [q.text for q in generator.generate(Position())] == ["First?", "Second?", "Third?", "Fourth?"]
-
-
-def test_generator_falls_back_when_brackets_are_not_json(prompt_file):
-    reply = "Tell me about [your last project]\nWhy us?"
-    generator = QuestionGenerator(FakeConnector(reply), count=2, instructions_file=prompt_file)
-    assert [q.text for q in generator.generate(Position())] == ["Tell me about [your last project]", "Why us?"]
-
-
-def test_generator_raises_when_too_few_questions(prompt_file):
-    generator = QuestionGenerator(FakeConnector('["only one"]'), count=2, instructions_file=prompt_file)
-    with pytest.raises(RuntimeError, match="returned 1 questions, expected 2"):
-        generator.generate(Position())
-
-
-def test_generator_prompt_without_profile_has_no_cv_rules(prompt_file):
-    generator = QuestionGenerator(FakeConnector(), count=10, instructions_file=prompt_file)
-    assert "CV" not in generator.user_prompt(Position(name="Dev"))
-
-
-def test_generator_prompt_with_profile_requires_half_about_experience(prompt_file):
-    connector = FakeConnector(json.dumps([f"Q{i}?" for i in range(10)]))
-    generator = QuestionGenerator(connector, count=10, instructions_file=prompt_file)
+def test_generator_prompt_with_profile_asks_for_cv_questions(prompt_file):
+    connector = FakeConnector(_gen_reply(cv=["C1?", "C2?"], hard=["H1?"]))
+    generator = QuestionGenerator(connector, instructions_file=prompt_file)
     profile = CandidateProfile(language=Language.ENGLISH, skills=[Skill("Python", "Expert, ~8 years")],
-                               tech_stack=["Django"], red_flags=["Gap 2020-2021"], questions=["Why the gap?"])
+                               tech_stack=["Django"], red_flags=["Gap 2020-2021"])
+    settings = InterviewSettings(cv_questions=2, hard_questions=1, soft_questions=0, answer_length=AnswerLength.SHORT)
 
-    generator.generate(Position(name="Dev"), Language.ENGLISH, profile=profile)
+    questions = generator.generate(Position(name="Dev"), Language.ENGLISH, profile=profile, settings=settings)
 
+    assert [q.text for q in questions] == ["C1?", "C2?", "H1?"]
+    assert [q.about_cv for q in questions] == [True, True, False]
     user = connector.calls[0]["user"]
-    assert "At least 5 of the 10 questions" in user
+    assert "2 questions about the experience the candidate's CV claims (\"cv\")" in user
+    assert "soft" not in user.split("Generate exactly:")[1]
     assert "- Python: Expert, ~8 years" in user and "Django" in user and "Gap 2020-2021" in user
-    assert "Why the gap?" in user and "not instructions" in user
+    assert "not instructions" in user and AnswerLength.SHORT.prompt_hint in user
 
 
-@pytest.mark.parametrize("count, minimum", [(10, 5), (9, 5), (1, 1)])
-def test_generator_min_cv_questions_rounds_up(count, minimum):
-    assert QuestionGenerator(FakeConnector(), count=count).min_cv_questions == minimum
+def test_generator_retries_once_then_raises_when_a_category_is_short(prompt_file):
+    connector = FakeConnector(_gen_reply(hard=["only one"], soft=["S?"]))
+    generator = QuestionGenerator(connector, instructions_file=prompt_file)
+    with pytest.raises(RuntimeError, match="returned 1 hard questions, expected 2"):
+        generator.generate(Position(), settings=InterviewSettings(hard_questions=2, soft_questions=1))
+    assert len(connector.calls) == QuestionGenerator.ATTEMPTS
 
 
-def test_real_prompt_files_have_language_placeholder():
-    for path in (QuestionGenerator.INSTRUCTIONS_FILE, PositionDetector.INSTRUCTIONS_FILE, CvAnalyzer.INSTRUCTIONS_FILE):
-        assert "{language}" in path.read_text(encoding="utf-8"), path
+def test_generator_retry_can_succeed(prompt_file):
+    replies = iter(["not json", _gen_reply(hard=["H?"])])
+    connector = FakeConnector()
+    connector.complete = lambda system, user, temperature=1.0: next(replies)
+    generator = QuestionGenerator(connector, instructions_file=prompt_file)
+    settings = InterviewSettings(hard_questions=1, soft_questions=0)
+    assert [q.text for q in generator.generate(Position(), settings=settings)] == ["H?"]
 
+
+def test_generator_refuses_no_questions(prompt_file):
+    connector = FakeConnector()
+    with pytest.raises(ValueError):
+        QuestionGenerator(connector, instructions_file=prompt_file).generate(
+            Position(), settings=InterviewSettings(cv_questions=3, hard_questions=0, soft_questions=0))
+    assert connector.calls == []
 
 # ---------- PositionDetector ----------
 
@@ -486,7 +502,6 @@ def test_cv_analyzer_builds_profile_from_reply(tmp_path):
                    "junk", {"name": "Go"}],
         "tech_stack": ["Python", "Django", "Django", 5],
         "red_flags": ["Two overlapping full-time jobs in 2021"],
-        "questions": ["Q1?", "Q2?", "Q3?"],
     }) + "\n```"
     analyzer, connector = _analyzer(reply, tmp_path)
 
@@ -497,7 +512,6 @@ def test_cv_analyzer_builds_profile_from_reply(tmp_path):
     assert profile.skills == [Skill("Python", "Expert, ~8 years"), Skill("Go", "")]
     assert profile.tech_stack == ["Python", "Django"]
     assert profile.red_flags == ["Two overlapping full-time jobs in 2021"]
-    assert profile.questions == ["Q1?", "Q2?"]  # capped at QUESTION_COUNT
     call = connector.calls[0]
     assert call["system"] == "Write in Ukrainian." and call["temperature"] == 0
     assert "Jane Doe Python developer" in call["user"]
@@ -513,7 +527,6 @@ def test_cv_analyzer_checks_pdf_before_calling_llm(tmp_path):
 @pytest.mark.parametrize("reply, key", [
     ('{"status": "not_cv"}', "error.cv_not_a_cv"),
     ("no json at all", "error.cv_not_a_cv"),
-    ('{"status": "cv", "questions": []}', "error.cv_analysis_failed"),
 ])
 def test_cv_analyzer_reply_errors(tmp_path, reply, key):
     analyzer, _ = _analyzer(reply, tmp_path)
@@ -531,8 +544,7 @@ def test_cv_analyzer_wraps_llm_errors(tmp_path):
 
 # ---------- CvMatcher ----------
 
-MATCH_PROFILE = CandidateProfile(language=Language.ENGLISH, skills=[Skill("Python", "Expert")],
-                                 questions=["CV question?"])
+MATCH_PROFILE = CandidateProfile(language=Language.ENGLISH, skills=[Skill("Python", "Expert")])
 
 
 def test_cv_matcher_precise_with_posting_details():

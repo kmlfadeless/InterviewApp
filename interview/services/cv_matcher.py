@@ -34,7 +34,7 @@ class CvMatcher:
     @staticmethod
     def user_prompt(profile: CandidateProfile, position: Position) -> str:
         parts = ["Rate how well this CV matches the position.", position.describe(),
-                 profile.describe(with_questions=False)]
+                 profile.describe()]
         if CvMatcher.is_approximate(position):
             parts.append("Only the job title is known: infer its typical requirements and score conservatively.")
         return "\n\n".join(parts)

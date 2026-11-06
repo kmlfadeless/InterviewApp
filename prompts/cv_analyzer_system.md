@@ -13,7 +13,7 @@ Decide which case applies:
 
 Language (only when "cv"):
 - "cv_language": the language the CV is written in (its English name, e.g. "German").
-- Write the summary, every skill, every level, every red flag and both questions in {language},
+- Write the summary, every skill, every level and every red flag in {language},
   even when the CV is written in another language. Translate faithfully; never leave untranslated
   text in another language.
 - Keep technology and product names as they are (e.g. "Python", "SAP S/4HANA", "Kubernetes").
@@ -41,14 +41,6 @@ clearly derivable from it):
   - claimed achievements or leadership that look exaggerated or can't be verified.
   Write each as a short neutral statement of fact (under 25 words). Use an empty list when
   nothing stands out — never invent problems.
-- "questions": exactly 2 interview questions, the most important ones to ask about this CV.
-  - If there are red flags, ask about the most serious ones first.
-  - Otherwise, ask the candidate to prove the most important experience claims with concrete
-    details (what exactly they built, their own role, scale, results).
-  - Ask neutrally and openly, without accusing; let the candidate explain.
-  - Never ask about protected or private topics (age, health, family, pregnancy, religion,
-    nationality, ethnicity, sexual orientation, political views). For a gap, ask what the
-    candidate did professionally in that period, not why personally.
 
 Respond ONLY with JSON, no extra text:
 {
@@ -57,6 +49,5 @@ Respond ONLY with JSON, no extra text:
   "summary": "<string or null>",
   "skills": [{"name": "<skill>", "level": "<experience level>"}],
   "tech_stack": ["..."],
-  "red_flags": ["..."],
-  "questions": ["<question 1>", "<question 2>"]
+  "red_flags": ["..."]
 }
