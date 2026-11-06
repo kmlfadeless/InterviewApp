@@ -4,6 +4,7 @@ from interview.controllers import InterviewController
 from interview.models import Advice
 from interview.views.components import escape_markdown, loading_overlay, render_evaluation_box, score_card
 from interview.views.components.evaluation_box import CSS as EVALUATION_CSS
+from interview.views.components.usage_panel import usage_panel
 from interview.views.question_view import position_title, show_code
 
 
@@ -69,6 +70,10 @@ def render(controller: InterviewController) -> None:
     skipped = len(result.evaluations) - len(result.evaluated)
     if skipped:
         st.caption(t("results.not_evaluated", count=skipped))
+    usage_panel(controller)
+    if skipped:
+        with st.container(horizontal_alignment="center"):
+            st.button(t("results.evaluate_again"), key="evaluate_again_btn", on_click=controller.retry_evaluation)
     _summary(controller)
 
     with st.container(horizontal_alignment="center"):

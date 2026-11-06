@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Optional
 
-from interview.errors import CvMatchError
+from interview.errors import CvMatchError, UsageLimitError
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.cv_match import CvMatch
 from interview.models.language import Language, render_prompt
@@ -44,6 +44,8 @@ class CvMatcher:
         system = render_prompt(self.instructions_file.read_text(encoding="utf-8"), language)
         try:
             reply = self.connector.complete(system, self.user_prompt(profile, position), temperature=0)
+        except UsageLimitError:  # spending limit or busy: the controller tells the visitor
+            raise
         except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side
             raise CvMatchError("error.cv_match_failed", detail=str(exc)) from exc
         data = parse_json_object(reply)

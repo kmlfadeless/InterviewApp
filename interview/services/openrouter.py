@@ -1,10 +1,11 @@
 import os
-from typing import Optional
+from typing import Any, Optional
 
 from dotenv import load_dotenv
 from openai import OpenAI
 
 from interview.models.llm_model import LlmModel
+from interview.services.usage_guard import UsageGuard
 
 load_dotenv()
 
@@ -19,6 +20,8 @@ class OpenRouterConnector:
         self.model = model
         self._api_key = api_key or os.getenv("OPENROUTER_API_KEY")
         self._client: Optional[OpenAI] = None
+        # Spending limit of the current visitor; set by the controller (None: no limit, e.g. in tests and scripts).
+        self.usage: Optional[UsageGuard] = None
 
     @property
     def client(self) -> OpenAI:
@@ -29,13 +32,34 @@ class OpenRouterConnector:
         return self._client
 
     def complete(self, system: str, user: str, temperature: float = 1.0) -> str:
-        """Send a system + user message and return the assistant's text."""
-        response = self.client.chat.completions.create(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            temperature=temperature,
-        )
+        """Send a system + user message and return the assistant's text. With a `usage` guard the request is refused
+        once today's limit is reached (`UsageLimitError`), and its actual cost is added to today's total."""
+        if self.usage:
+            self.usage.check()
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                temperature=temperature,
+            )
+        except Exception as exc:
+            if self.usage:
+                self.usage.record_failure(exc)
+            raise
+        if self.usage:
+            self.usage.record(response_cost(response))
         return response.choices[0].message.content or ""
+
+
+def response_cost(response: Any) -> Optional[float]:
+    """The cost OpenRouter reports for a request, in USD (`usage.cost`), or None when it's missing."""
+    cost = getattr(getattr(response, "usage", None), "cost", None)
+    if isinstance(cost, bool):
+        return None
+    try:
+        return float(cost) if cost is not None else None
+    except (TypeError, ValueError):
+        return None

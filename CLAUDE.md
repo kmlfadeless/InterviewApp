@@ -28,7 +28,7 @@ dict-like store).
   question a `QuestionChoice`. CV questions only count when a CV was analysed; with 0 questions in total Start is disabled.
 - LLM model (start page, `controller.set_model`, start page only, kept on restart): `LlmModel` (value = OpenRouter ID:
   GPT-6 Luna (default), Mistral Large 4, Claude Sonnet 5.5) in `AppState.model`. The controller points every service's
-  `connector.model` at it (`_apply_model`, on every run and on change), so all LLM calls of an interview use one model.
+  `connector.model` at it (`_configure_connectors`, on every run and on change), so all LLM calls of an interview use one model.
 - Questions: `QuestionGenerator.generate(position, language, profile=, settings=)` makes one LLM call returning a JSON
   object with one list of question objects per `QuestionCategory` (`cv`, `hard`, `code_review`, `soft`; free-text or
   multiple-choice format, see `interviewer_system.md`); questions come back in that order, tagged with their category.
@@ -58,12 +58,23 @@ dict-like store).
   and other positions when the background clearly points elsewhere. `evaluate_answers` sets `summary_pending`; the
   results view shows the scores, then runs `controller.summarize()` behind the loading overlay. A failure
   (`SummaryError`) leaves the scores and shows a warning with a retry button (`retry_summary`).
+- Spending limits (`services/usage_guard.py`, see README): `app.py` builds a `UsageGuard` for the visitor
+  (`st.context.ip_address`, stored only as a salted hash; no IP = one shared "unknown" budget) on a shared store
+  (`usage_store.py`: Upstash Redis REST, in-memory fallback). The controller puts it on every connector
+  (`connector.usage`): `complete()` calls `check()` before each request and records the actual `usage.cost` after it
+  (missing cost / unknown outcome → `UNKNOWN_COST_USD`; 4xx refusals are free). Totals are per UTC day. Each slow
+  controller step runs in `_ai_operation()` (per-visitor lock → `BusyError`). Services must re-raise `UsageLimitError`
+  instead of wrapping it; the controller shows it in the step's error field and, for limit refusals, the limit panel
+  (`views/components/usage_panel.py`: access code → `submit_access_code`, which retries the refused steps).
+  The access code comes only from the `ACCESS_CODE` secret/env var — never put the real one in code or tests.
 - `WebPageFetcher` blocks private/loopback hosts on every request, including redirects (SSRF guard for pasted
   links) — keep that when changing it.
 
 ## Conventions
 
-- Secrets: `OPENROUTER_API_KEY` lives in `.env` (git-ignored), loaded with `python-dotenv`. Never print or commit it.
+- Secrets: `OPENROUTER_API_KEY`, `ACCESS_CODE`, `USAGE_HASH_SALT`, `UPSTASH_REDIS_REST_*` live in `.env` locally
+  (git-ignored, loaded by `openrouter.py`) and in the app's Secrets on Community Cloud (root-level secrets become env
+  vars). Never print or commit them.
 - The OpenRouter Claude Code plugin (`openrouter@openrouter`) is enabled in `.claude/settings.json`;
   use its skills (e.g. `openrouter-models`) to look up model IDs/pricing before changing models.
 

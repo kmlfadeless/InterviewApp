@@ -5,6 +5,7 @@ from interview.errors import (
     AmbiguousPositionError,
     PositionDetectionError,
     PositionNotFoundError,
+    UsageLimitError,
 )
 from interview.models.job_url import JobUrl
 from interview.models.language import Language, render_prompt
@@ -47,6 +48,8 @@ class PositionDetector:
         page = self.fetcher.fetch(url)  # no tokens
         try:
             reply = self.connector.complete(self._system_prompt(language), self._user_prompt(page), temperature=0)
+        except UsageLimitError:  # spending limit or busy: the controller tells the visitor
+            raise
         except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side
             raise PositionDetectionError("error.analysis_failed", detail=str(exc)) from exc
         data = parse_json_object(reply)

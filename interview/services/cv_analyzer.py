@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any, Optional
 
-from interview.errors import CvAnalysisError
+from interview.errors import CvAnalysisError, UsageLimitError
 from interview.models.candidate_profile import CandidateProfile, Skill
 from interview.models.language import Language, render_prompt
 from interview.services.llm_reply import clean_list, clean_text, parse_json_object
@@ -37,6 +37,8 @@ class CvAnalyzer:
         system = render_prompt(self.instructions_file.read_text(encoding="utf-8"), language)
         try:
             reply = self.connector.complete(system, f"CV text:\n{text}", temperature=0)
+        except UsageLimitError:  # spending limit or busy: the controller tells the visitor
+            raise
         except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side
             raise CvAnalysisError("error.cv_analysis_failed", detail=str(exc)) from exc
 

@@ -54,3 +54,34 @@ class SummaryError(Exception):
     def __init__(self, key: str, **params: Any):
         super().__init__(key)
         self.message = Message(key, params)
+
+
+class UsageLimitError(Exception):
+    """An OpenRouter request or AI operation was refused to protect the credits (see `services/usage_guard.py`).
+    Carries a translatable `message`; `offer_access_code` says whether an access code could raise the limit."""
+
+    offer_access_code = False
+
+    def __init__(self, key: str, **params: Any):
+        super().__init__(key)
+        self.message = Message(key, params)
+
+
+class BudgetExceededError(UsageLimitError):
+    """The visitor's daily spending limit is reached."""
+
+    def __init__(self, key: str, offer_access_code: bool = False, **params: Any):
+        super().__init__(key, **params)
+        self.offer_access_code = offer_access_code
+
+
+class ServiceBudgetExceededError(UsageLimitError):
+    """The app-wide daily spending cap is reached (for every visitor)."""
+
+
+class BusyError(UsageLimitError):
+    """Another AI operation is already running for the same visitor."""
+
+
+class UsageUnavailableError(UsageLimitError):
+    """The spending counters can't be read or written, so requests are refused (fail closed)."""

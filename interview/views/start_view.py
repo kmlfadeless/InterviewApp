@@ -4,6 +4,7 @@ from interview.controllers import InterviewController
 from interview.models import AnswerLength, CvMatch, InterviewSettings, LlmModel, Position
 from interview.views.components import escape_markdown as _md
 from interview.views.components import language_switcher, loading_overlay, score_card
+from interview.views.components.usage_panel import usage_panel
 
 
 def _confirm_general_interview(controller: InterviewController) -> None:
@@ -317,6 +318,7 @@ def render(controller: InterviewController) -> None:
         st.title(f"💼 {t('app.title')}", anchor=False, width="content")
     if state.error:
         st.error(t(state.error))
+    usage_panel(controller)
 
     _model_picker(controller)
     _job_url_field(controller)

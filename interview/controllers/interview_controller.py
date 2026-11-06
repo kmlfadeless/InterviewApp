@@ -1,13 +1,14 @@
-from collections.abc import MutableMapping
+from collections.abc import Iterator, MutableMapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Optional, Union
 
-from interview.errors import CvAnalysisError, CvMatchError, PositionDetectionError, SummaryError
+from interview.errors import CvAnalysisError, CvMatchError, PositionDetectionError, SummaryError, UsageLimitError
 from interview.i18n import Message, translate
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.cv_match import CvMatch
-from interview.models.evaluation import InterviewResult
+from interview.models.evaluation import Evaluation, InterviewResult
 from interview.models.interview_settings import AnswerLength, InterviewSettings
 from interview.models.interview_summary import InterviewSummary
 from interview.models.interviewer import Interviewer
@@ -20,6 +21,7 @@ from interview.services.evaluator import AnswerEvaluator
 from interview.services.interview_summarizer import InterviewSummarizer
 from interview.services.position_detector import PositionDetector
 from interview.services.question_generator import QuestionGenerator
+from interview.services.usage_guard import AccessCodeResult, UsageGuard
 
 
 class Stage(str, Enum):
@@ -45,6 +47,10 @@ class AppState:
     summary: Optional[InterviewSummary] = None
     summary_error: Optional[Message] = None
     summary_pending: bool = False
+    # Spending limit: shown on the start and results pages after an AI step was refused because of it
+    usage_notice: Optional[Message] = None
+    offer_access_code: bool = False  # an access code could raise today's limit
+    access_code_feedback: Optional[Message] = None  # answer to the last access code entered
     error: Optional[Message] = None  # shown on the start page (e.g. API failure)
     # Job-posting link on the start page
     job_url: str = ""
@@ -86,6 +92,7 @@ class InterviewController:
         cv_analyzer: Optional[CvAnalyzer] = None,
         cv_matcher: Optional[CvMatcher] = None,
         summarizer: Optional[InterviewSummarizer] = None,
+        usage: Optional[UsageGuard] = None,
     ):
         self._store = store
         self.generator = generator or QuestionGenerator()
@@ -94,9 +101,10 @@ class InterviewController:
         self.cv_analyzer = cv_analyzer or CvAnalyzer()
         self.cv_matcher = cv_matcher or CvMatcher()
         self.summarizer = summarizer or InterviewSummarizer()
+        self.usage = usage  # the visitor's spending limit (None: unlimited, e.g. in tests)
         if self.STATE_KEY not in store:
             store[self.STATE_KEY] = AppState()
-        self._apply_model()
+        self._configure_connectors()
 
     # ---------- read access for views ----------
 
@@ -142,7 +150,10 @@ class InterviewController:
         """Slow: validates the link, downloads the page and asks the LLM for the job title and details."""
         self.state.detection_pending = False
         try:
-            self.state.detected_position = self.detector.detect(self.state.job_url, self.state.language)
+            with self._ai_operation():
+                self.state.detected_position = self.detector.detect(self.state.job_url, self.state.language)
+        except UsageLimitError as exc:
+            self.state.url_error = self._refused(exc)
         except PositionDetectionError as exc:
             self.state.url_error = exc.message
 
@@ -171,7 +182,10 @@ class InterviewController:
         """Slow: reads the PDF and asks the LLM for the candidate profile, in the app language."""
         self.state.cv_pending = False
         try:
-            self.state.candidate_profile = self.cv_analyzer.analyze(self.state.cv_data, self.state.language)
+            with self._ai_operation():
+                self.state.candidate_profile = self.cv_analyzer.analyze(self.state.cv_data, self.state.language)
+        except UsageLimitError as exc:
+            self.state.cv_error = self._refused(exc)
         except CvAnalysisError as exc:
             self.state.cv_error = exc.message
 
@@ -215,7 +229,10 @@ class InterviewController:
         self._reset_cv_match()
         self.state.cv_match_for = self._match_key(target)
         try:
-            self.state.cv_match = self.cv_matcher.match(self.state.candidate_profile, target, self.state.language)
+            with self._ai_operation():
+                self.state.cv_match = self.cv_matcher.match(self.state.candidate_profile, target, self.state.language)
+        except UsageLimitError as exc:
+            self.state.cv_match_error = self._refused(exc)
         except CvMatchError as exc:
             self.state.cv_match_error = exc.message
 
@@ -260,15 +277,94 @@ class InterviewController:
         """Choose the LLM (start page only, like the language: one interview is generated and graded by one model)."""
         if self.state.stage == Stage.START:
             self.state.model = LlmModel(model)
-            self._apply_model()
+            self._configure_connectors()
 
-    def _apply_model(self) -> None:
-        """Point every service's OpenRouter connector at the chosen model (fakes without a connector are skipped)."""
+    def _configure_connectors(self) -> None:
+        """Point every service's OpenRouter connector at the chosen model and the visitor's spending limit, so every
+        request is counted, whatever step makes it (fakes without a connector are skipped)."""
         services = (self.generator, self.evaluator, self.detector, self.cv_analyzer, self.cv_matcher, self.summarizer)
         for service in services:
             connector = getattr(service, "connector", None)
             if connector is not None:
                 connector.model = self.state.model.value
+                connector.usage = self.usage
+
+    # ---------- spending limit ----------
+
+    @contextmanager
+    def _ai_operation(self) -> Iterator[None]:
+        """Around every slow AI step: one at a time per visitor (`BusyError` otherwise). The limit itself is checked
+        before every request, so a step with several requests runs until the limit is reached."""
+        if self.usage is None:
+            yield
+            return
+        with self.usage.operation():
+            yield
+        self.state.usage_notice, self.state.offer_access_code = None, False  # it worked: an old notice is stale
+
+    # Refusals that the limit panel explains (busy/unavailable are told at the step itself).
+    LIMIT_KEYS = ("usage.limit_reached", "usage.elevated_limit_reached", "usage.service_limit_reached")
+
+    @property
+    def limit_reached(self) -> bool:
+        """An AI step was refused because a daily limit is reached: the views show the limit panel."""
+        notice = self.state.usage_notice
+        return bool(notice and notice.key in self.LIMIT_KEYS)
+
+    def _refused(self, exc: UsageLimitError) -> Message:
+        """Remember why an AI step was refused (the views show it with the access code form) and return the message
+        for the step's own error field."""
+        self.state.usage_notice = exc.message
+        self.state.offer_access_code = exc.offer_access_code
+        self.state.access_code_feedback = None
+        return exc.message
+
+    def _note_limit(self) -> None:
+        """After a step whose failures are swallowed (evaluation): find out whether the limit was the reason."""
+        if self.usage is None:
+            return
+        try:
+            self.usage.check()
+        except UsageLimitError as exc:
+            self._refused(exc)
+
+    def submit_access_code(self, code: str) -> None:
+        """A valid code raises today's limit; the steps that were refused because of the limit are retried."""
+        state = self.state
+        if self.usage is None or not (code or "").strip():
+            return
+        try:
+            result, left = self.usage.unlock(code)
+        except UsageLimitError as exc:
+            state.access_code_feedback = exc.message
+            return
+        if result != AccessCodeResult.ACCEPTED:
+            key = {AccessCodeResult.WRONG: "usage.code_wrong", AccessCodeResult.LOCKED: "usage.code_locked"}.get(
+                result, "usage.code_unavailable"
+            )
+            state.access_code_feedback = Message(key, {"left": left})
+            return
+        state.usage_notice, state.offer_access_code = None, False
+        state.access_code_feedback = Message("usage.code_accepted", {"limit": f"{self.usage.limits.elevated:.2f}"})
+        self._resume_refused_steps()
+
+    def _resume_refused_steps(self) -> None:
+        """Run again what the limit stopped (the views pick up the pending flags behind their loading overlays)."""
+        state = self.state
+
+        def refused(message: Optional[Message]) -> bool:
+            return bool(message and message.key.startswith("usage."))
+
+        if refused(state.url_error) and state.job_url:
+            state.url_error, state.detection_pending = None, True
+        if refused(state.cv_error) and state.cv_data:
+            state.cv_error, state.cv_pending = None, True
+        if refused(state.cv_match_error):
+            self._reset_cv_match()  # matched again on the next start-page run
+        if refused(state.error):
+            state.error = None
+        if refused(state.summary_error) and state.stage == Stage.RESULTS:
+            state.summary_error, state.summary_pending = None, True
 
     # ---------- settings ----------
 
@@ -320,12 +416,17 @@ class InterviewController:
         """Generate the questions (slow LLM call), then go to the first question or back to start.
         The questions about the CV (if any) come first, then hard-skill and soft-skill ones."""
         try:
-            questions = self.generator.generate(
-                self.state.position,
-                self.state.language,
-                profile=self.state.candidate_profile,
-                settings=self.state.settings,
-            )
+            with self._ai_operation():
+                questions = self.generator.generate(
+                    self.state.position,
+                    self.state.language,
+                    profile=self.state.candidate_profile,
+                    settings=self.state.settings,
+                )
+        except UsageLimitError as exc:
+            self.state.error = self._refused(exc)
+            self.state.stage = Stage.START
+            return
         except Exception as exc:  # noqa: BLE001 — any API problem is reported on the start page
             self.state.error = Message("start.load_failed", {"detail": str(exc)})
             self.state.stage = Stage.START
@@ -362,33 +463,58 @@ class InterviewController:
         self.state.stage = Stage.EVALUATING
 
     def evaluate_answers(self) -> None:
-        """Slow: one LLM call per answer (in parallel), then show the results.
-        Answers that can't be evaluated are marked as such by the evaluator, so this never fails."""
+        """Slow: one LLM call per answer (in parallel), then show the results. After "Evaluate again" only the
+        answers that couldn't be evaluated before are sent again. Answers that can't be evaluated (API error, spending
+        limit, another AI step running) are marked as such, so this never fails."""
         state = self.state
-        state.result = self.evaluator.evaluate_all(
-            state.interviewer.questions,
-            state.position,
-            state.language,
-            profile=state.candidate_profile,
-            answer_length=state.settings.answer_length,
-        )
+        questions = state.interviewer.questions
+        previous = state.result.evaluations if state.result else [None] * len(questions)
+        todo = [i for i, ev in enumerate(previous) if ev is None or not ev.is_evaluated]
+        try:
+            with self._ai_operation():
+                fresh = self.evaluator.evaluate_all(
+                    [questions[i] for i in todo],
+                    state.position,
+                    state.language,
+                    profile=state.candidate_profile,
+                    answer_length=state.settings.answer_length,
+                ).evaluations
+        except UsageLimitError as exc:
+            self._refused(exc)
+            fresh = [Evaluation(questions[i], None, translate(state.language, "evaluation.failed")) for i in todo]
+        evaluations = list(previous)
+        for i, evaluation in zip(todo, fresh):
+            evaluations[i] = evaluation
+        state.result = InterviewResult(evaluations)
+        if len(state.result.evaluated) < len(evaluations):
+            self._note_limit()
         state.summary = state.summary_error = None
         # The summary comes next, behind its own overlay on the results page; nothing to sum up without real answers.
-        state.summary_pending = bool(InterviewSummarizer.summarizable(state.result))
+        state.summary_pending = bool(InterviewSummarizer.summarizable(state.result)) and not state.usage_notice
         state.stage = Stage.RESULTS
+
+    def retry_evaluation(self) -> None:
+        """ "Evaluate again" on the results page: the answers that couldn't be evaluated (the view runs
+        `evaluate_answers()` next)."""
+        result = self.state.result
+        if self.state.stage == Stage.RESULTS and result and len(result.evaluated) < len(result.evaluations):
+            self.state.stage = Stage.EVALUATING
 
     def summarize(self) -> None:
         """Slow: one LLM call over all evaluations. A failure leaves the scores in place and is shown as a warning."""
         state = self.state
         state.summary_pending = False
         try:
-            state.summary = self.summarizer.summarize(
-                state.result,
-                state.position,
-                state.language,
-                profile=state.candidate_profile,
-                answer_length=state.settings.answer_length,
-            )
+            with self._ai_operation():
+                state.summary = self.summarizer.summarize(
+                    state.result,
+                    state.position,
+                    state.language,
+                    profile=state.candidate_profile,
+                    answer_length=state.settings.answer_length,
+                )
+        except UsageLimitError as exc:
+            state.summary_error = self._refused(exc)
         except SummaryError as exc:
             state.summary_error = exc.message
 

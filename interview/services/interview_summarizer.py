@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any, Optional
 
-from interview.errors import SummaryError
+from interview.errors import SummaryError, UsageLimitError
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.evaluation import Evaluation, InterviewResult
 from interview.models.interview_settings import AnswerLength
@@ -64,6 +64,8 @@ class InterviewSummarizer:
         for _ in range(self.ATTEMPTS):
             try:
                 summary = self._parse(self.connector.complete(system, user, temperature=0.3), language, profile)
+            except UsageLimitError:  # spending limit or busy: the controller tells the visitor
+                raise
             except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side
                 summary, error = None, str(exc)
             if summary:

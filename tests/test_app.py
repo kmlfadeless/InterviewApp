@@ -5,9 +5,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from interview.controllers import Stage
+from interview.errors import BudgetExceededError
 from interview.models import Advice, AnswerLength, InterviewSettings, InterviewSummary, Language, LlmModel, Position
 from interview.services import OpenRouterConnector, WebPage, WebPageFetcher
 from interview.views.start_view import _SETTING_KEYS
@@ -532,3 +534,34 @@ def test_summary_with_cv_comparison_is_rendered(at, llm):
     assert r"Overview \*text\*" in markdown  # LLM text is escaped
     assert any("`asyncio`" in m for m in markdown)  # inline code stays code
     assert any("**To become a better fit**" in m for m in markdown)
+
+
+def test_limit_panel_with_access_code(llm, monkeypatch):
+    monkeypatch.setenv("ACCESS_CODE", "Open Sesame")
+    st.cache_resource.clear()  # a fresh usage store for this test
+    refused = BudgetExceededError("usage.limit_reached", offer_access_code=True, limit="0.10")
+    llm.side_effect = refused
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.run()
+    _start(at)
+    assert _state(at).stage == Stage.START
+    assert any(s.value == "Daily AI limit reached" for s in at.subheader)
+    panel = " ".join(m.value for m in at.markdown)
+    assert "You've used today's free AI budget ($0.10)" in panel and "k@kml.email" in panel
+    assert "Open Sesame" not in panel
+
+    at.text_input(key="access_code_input").input("wrong").run()
+    assert any("Attempts left today: 4" in w.value for w in at.warning)
+    assert at.text_input(key="access_code_input").value == ""  # the code isn't kept
+
+    at.text_input(key="access_code_input").input("  open sesame ").run()
+    assert any("your daily limit is now $1.00" in s.value for s in at.success)
+    assert not any(s.value == "Daily AI limit reached" for s in at.subheader)
+    assert _state(at).error is None
+
+    llm.side_effect = _reply
+    at.button(key="start_btn").click().run()
+    if _state(at).stage == Stage.LOADING:
+        at.run()
+    assert _state(at).stage == Stage.QUESTION
+    st.cache_resource.clear()
