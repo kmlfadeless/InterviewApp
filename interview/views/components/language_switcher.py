@@ -7,7 +7,7 @@ Russian anti-war opposition, which has no emoji. Each button keeps the language'
 marked by a thick ring (shape, not colour) and "selected" in its accessible name.
 """
 
-from typing import Callable, Dict
+from typing import Callable
 from urllib.parse import quote
 
 import streamlit as st
@@ -15,7 +15,7 @@ import streamlit as st
 from interview.models import Language
 
 _SVG = 'xmlns="http://www.w3.org/2000/svg"'
-FLAG_SVGS: Dict[Language, str] = {
+FLAG_SVGS: dict[Language, str] = {
     # Union Jack
     Language.ENGLISH: (
         f'<svg {_SVG} viewBox="0 0 60 30"><clipPath id="t"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/>'
@@ -78,6 +78,11 @@ def language_switcher(current: Language, on_change: Callable[[Language], None], 
         for lang in Language:
             is_current = lang == current
             label = f"{lang.native_name} ({selected_word})" if is_current else lang.native_name
-            st.button(label, key=f"lang_{lang.code}", help=lang.native_name,
-                      type="primary" if is_current else "secondary",
-                      on_click=on_change, args=(lang,))
+            st.button(
+                label,
+                key=f"lang_{lang.code}",
+                help=lang.native_name,
+                type="primary" if is_current else "secondary",
+                on_click=on_change,
+                args=(lang,),
+            )

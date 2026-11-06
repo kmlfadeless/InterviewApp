@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from enum import Enum
-from typing import Dict
 
 from interview.models.question import QuestionCategory
 
@@ -75,7 +74,7 @@ class InterviewSettings:
     def _clamp(cls, value: int) -> int:
         return min(max(int(value), 0), cls.MAX_PER_CATEGORY)
 
-    def counts(self, has_cv: bool) -> Dict[QuestionCategory, int]:
+    def counts(self, has_cv: bool) -> dict[QuestionCategory, int]:
         """Questions per category, in the order they are asked; categories with none are left out."""
         counts = {
             QuestionCategory.CV: self.cv_questions if has_cv else 0,

@@ -1,13 +1,24 @@
 """Shared fakes: no test touches the network or the real OpenRouter API."""
 
-from typing import List, Optional
+from typing import Optional
 
 import pytest
 
 from interview.errors import CvMatchError
 from interview.models import (
-    AnswerLength, CandidateProfile, CodeSnippet, CvMatch, Evaluation, InterviewResult, InterviewSettings, Language, Position, QuestionCategory,
-    QuestionChoice, QuestionText, Skill,
+    AnswerLength,
+    CandidateProfile,
+    CodeSnippet,
+    CvMatch,
+    Evaluation,
+    InterviewResult,
+    InterviewSettings,
+    Language,
+    Position,
+    QuestionCategory,
+    QuestionChoice,
+    QuestionText,
+    Skill,
 )
 
 
@@ -17,7 +28,7 @@ class FakeConnector:
     def __init__(self, reply: str = "", error: Optional[Exception] = None):
         self.reply = reply
         self.error = error
-        self.calls: List[dict] = []
+        self.calls: list[dict] = []
 
     def complete(self, system: str, user: str, temperature: float = 1.0) -> str:
         self.calls.append({"system": system, "user": user, "temperature": temperature})
@@ -33,10 +44,15 @@ class FakeGenerator:
 
     def __init__(self, error: Optional[Exception] = None):
         self.error = error
-        self.calls: List[tuple] = []
+        self.calls: list[tuple] = []
 
-    def generate(self, position: Position, language: Language = Language.default(),
-                 profile: Optional[CandidateProfile] = None, settings: Optional[InterviewSettings] = None):
+    def generate(
+        self,
+        position: Position,
+        language: Language = Language.default(),
+        profile: Optional[CandidateProfile] = None,
+        settings: Optional[InterviewSettings] = None,
+    ):
         self.calls.append((position, language, profile, settings))
         if self.error:
             raise self.error
@@ -63,11 +79,16 @@ class FakeEvaluator:
 
     def __init__(self, score: int = 7):
         self.score = score
-        self.calls: List[tuple] = []
+        self.calls: list[tuple] = []
 
-    def evaluate_all(self, questions, position: Position, language: Language = Language.default(),
-                     profile: Optional[CandidateProfile] = None,
-                     answer_length: AnswerLength = AnswerLength.STANDARD) -> InterviewResult:
+    def evaluate_all(
+        self,
+        questions,
+        position: Position,
+        language: Language = Language.default(),
+        profile: Optional[CandidateProfile] = None,
+        answer_length: AnswerLength = AnswerLength.STANDARD,
+    ) -> InterviewResult:
         self.calls.append((list(questions), position, language, profile, answer_length))
         return InterviewResult([Evaluation(q, self.score, f"Comment in {Language(language).value}") for q in questions])
 
@@ -78,14 +99,18 @@ class FakeCvMatcher:
     def __init__(self, score: int = 70, error: Optional[CvMatchError] = None):
         self.score = score
         self.error = error
-        self.calls: List[tuple] = []
+        self.calls: list[tuple] = []
 
     def match(self, profile: CandidateProfile, position: Position, language: Language = Language.default()) -> CvMatch:
         self.calls.append((profile, position, language))
         if self.error:
             raise self.error
-        return CvMatch(score=self.score, approximate=not position.has_details, language=Language(language),
-                       summary=f"Summary in {Language(language).value}")
+        return CvMatch(
+            score=self.score,
+            approximate=not position.has_details,
+            language=Language(language),
+            summary=f"Summary in {Language(language).value}",
+        )
 
 
 class FakeDetector:
@@ -94,15 +119,16 @@ class FakeDetector:
     def __init__(self, position: Optional[Position] = None, error: Optional[Exception] = None):
         self.position = position
         self.error = error
-        self.calls: List[tuple] = []
+        self.calls: list[tuple] = []
 
     def detect(self, raw_url: str, language: Language = Language.default()) -> Position:
         self.calls.append((raw_url, language))
         if self.error:
             raise self.error
         position = self.position or Position(name="Backend Developer")
-        return Position(name=position.name, source_url=raw_url, language=Language(language),
-                        tech_stack=list(position.tech_stack))
+        return Position(
+            name=position.name, source_url=raw_url, language=Language(language), tech_stack=list(position.tech_stack)
+        )
 
 
 class FakeCvAnalyzer:
@@ -110,14 +136,18 @@ class FakeCvAnalyzer:
 
     def __init__(self, error: Optional[Exception] = None):
         self.error = error
-        self.calls: List[tuple] = []
+        self.calls: list[tuple] = []
 
     def analyze(self, pdf: bytes, language: Language = Language.default()) -> CandidateProfile:
         self.calls.append((pdf, language))
         if self.error:
             raise self.error
-        return CandidateProfile(language=Language(language), cv_language="German",
-                                skills=[Skill("Python", "Expert, ~8 years")], tech_stack=["Python", "Django"])
+        return CandidateProfile(
+            language=Language(language),
+            cv_language="German",
+            skills=[Skill("Python", "Expert, ~8 years")],
+            tech_stack=["Python", "Django"],
+        )
 
 
 def make_pdf(text: str) -> bytes:

@@ -9,6 +9,21 @@ from interview.models.position import Position
 from interview.models.question import CodeSnippet, QuestionAbstract, QuestionCategory, QuestionChoice, QuestionText
 
 __all__ = [
-    "AnswerLength", "CandidateProfile", "CodeSnippet", "CvMatch", "Evaluation", "InterviewResult", "InterviewSettings", "Interviewer", "JobUrl", "Language", "Mistake", "Position",
-    "QuestionAbstract", "QuestionCategory", "QuestionChoice", "QuestionText", "Skill",
+    "AnswerLength",
+    "CandidateProfile",
+    "CodeSnippet",
+    "CvMatch",
+    "Evaluation",
+    "InterviewResult",
+    "InterviewSettings",
+    "Interviewer",
+    "JobUrl",
+    "Language",
+    "Mistake",
+    "Position",
+    "QuestionAbstract",
+    "QuestionCategory",
+    "QuestionChoice",
+    "QuestionText",
+    "Skill",
 ]

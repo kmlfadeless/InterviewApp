@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, Optional
 
 from interview.errors import CvAnalysisError
 from interview.models.candidate_profile import CandidateProfile, Skill
@@ -52,8 +52,8 @@ class CvAnalyzer:
             red_flags=clean_list(data.get("red_flags"), self.MAX_RED_FLAGS, self.MAX_ITEM_LENGTH),
         )
 
-    def _skills(self, value: Any) -> List[Skill]:
-        skills: List[Skill] = []
+    def _skills(self, value: Any) -> list[Skill]:
+        skills: list[Skill] = []
         for raw in value if isinstance(value, list) else []:
             if not isinstance(raw, dict):
                 continue

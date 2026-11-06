@@ -4,7 +4,6 @@ from interview.controllers import AppState, InterviewController, Stage
 from interview.errors import CvAnalysisError, CvMatchError, PageUnavailableError
 from interview.i18n import Message
 from interview.models import AnswerLength, InterviewSettings, Language, Position, QuestionCategory
-
 from tests.conftest import FakeCvAnalyzer, FakeCvMatcher, FakeDetector, FakeEvaluator, FakeGenerator
 
 
@@ -35,21 +34,32 @@ def cv_matcher():
 
 @pytest.fixture
 def controller(generator, detector, cv_analyzer, evaluator, cv_matcher):
-    controller = InterviewController({}, generator=generator, detector=detector, cv_analyzer=cv_analyzer,
-                                     evaluator=evaluator, cv_matcher=cv_matcher)
+    controller = InterviewController(
+        {}, generator=generator, detector=detector, cv_analyzer=cv_analyzer, evaluator=evaluator, cv_matcher=cv_matcher
+    )
     # 3 questions without a CV (2 hard + 1 soft), 5 with one
     _set(controller, 2, 2, 1, AnswerLength.STANDARD)
     return controller
 
 
 def _set(controller, cv, hard, soft, length, code_review=0):
-    controller.update_settings(cv_questions=cv, hard_questions=hard, code_review_questions=code_review,
-                               soft_questions=soft, answer_length=length)
+    controller.update_settings(
+        cv_questions=cv,
+        hard_questions=hard,
+        code_review_questions=code_review,
+        soft_questions=soft,
+        answer_length=length,
+    )
 
 
 def _settings(cv, hard, soft, length, code_review=0):
-    return InterviewSettings(cv_questions=cv, hard_questions=hard, code_review_questions=code_review,
-                             soft_questions=soft, answer_length=length)
+    return InterviewSettings(
+        cv_questions=cv,
+        hard_questions=hard,
+        code_review_questions=code_review,
+        soft_questions=soft,
+        answer_length=length,
+    )
 
 
 def _start_interview(controller, name="Python Developer"):
@@ -59,6 +69,7 @@ def _start_interview(controller, name="Python Developer"):
 
 
 # ---------- state ----------
+
 
 def test_initial_state_is_stored_in_store():
     store = {}
@@ -85,6 +96,7 @@ def test_t_uses_app_language(controller):
 
 
 # ---------- start ----------
+
 
 def test_start_with_name_goes_to_loading(controller):
     assert controller.start("  Python Developer ") is False
@@ -113,7 +125,6 @@ def test_detected_position_takes_precedence_over_typed_name(controller):
     assert controller.state.position.source_url == "https://example.com/job"
 
 
-
 def test_start_with_typed_description(controller):
     long_text = "x" * (Position.MAX_DESCRIPTION_LENGTH + 10)
     controller.start("Dev", "  " + long_text)
@@ -128,7 +139,9 @@ def test_detected_position_ignores_typed_description(controller):
     controller.start("Something typed", "Typed description")
     assert controller.state.position.description is None
 
+
 # ---------- loading ----------
+
 
 def test_load_questions_success(controller, generator):
     controller.start("Dev")
@@ -140,8 +153,9 @@ def test_load_questions_success(controller, generator):
 
 
 def test_load_questions_failure_returns_to_start_with_error():
-    controller = InterviewController({}, generator=FakeGenerator(error=RuntimeError("API down")),
-                                     detector=FakeDetector())
+    controller = InterviewController(
+        {}, generator=FakeGenerator(error=RuntimeError("API down")), detector=FakeDetector()
+    )
     controller.start("Dev")
     controller.load_questions()
     assert controller.state.stage == Stage.START
@@ -150,6 +164,7 @@ def test_load_questions_failure_returns_to_start_with_error():
 
 
 # ---------- questions ----------
+
 
 def test_go_next_with_empty_answer_sets_notice_and_stays(controller):
     _start_interview(controller)
@@ -222,6 +237,7 @@ def test_restart_resets_state_but_keeps_language_and_settings(controller):
 
 # ---------- settings ----------
 
+
 def test_default_settings():
     controller = InterviewController({}, generator=FakeGenerator(), detector=FakeDetector())
     assert controller.state.settings == _settings(2, 7, 3, AnswerLength.STANDARD)
@@ -257,8 +273,12 @@ def test_code_review_questions_are_part_of_hard_skills(controller, generator):
     assert controller.question_count == 4  # code reviews don't add questions
     _start_interview(controller)
     questions = controller.state.interviewer.questions
-    assert [q.category for q in questions] == [QuestionCategory.HARD, QuestionCategory.CODE_REVIEW,
-                                               QuestionCategory.CODE_REVIEW, QuestionCategory.SOFT]
+    assert [q.category for q in questions] == [
+        QuestionCategory.HARD,
+        QuestionCategory.CODE_REVIEW,
+        QuestionCategory.CODE_REVIEW,
+        QuestionCategory.SOFT,
+    ]
     assert questions[1].snippet.code == "x = 1"
 
 
@@ -293,6 +313,7 @@ def test_start_without_questions_stays_with_error(controller, generator):
 
 
 # ---------- job link ----------
+
 
 def test_submit_job_url_marks_detection_pending(controller):
     controller.submit_job_url("  https://example.com/job ")
@@ -344,6 +365,7 @@ def test_clear_job_url(controller):
 
 # ---------- language ----------
 
+
 def test_language_can_change_only_on_start_page(controller):
     assert controller.can_change_language
     controller.start("Dev")
@@ -385,6 +407,7 @@ def test_language_change_keeps_manual_title(controller):
 
 # ---------- CV ----------
 
+
 def _upload_cv(controller, data=b"%PDF-cv"):
     controller.submit_cv("cv.pdf", data)
     assert controller.state.cv_pending is True
@@ -415,8 +438,9 @@ def test_analyze_cv_success_adds_cv_questions_to_count(controller, cv_analyzer):
 
 def test_analyze_cv_failure_sets_cv_error():
     error = CvAnalysisError("error.cv_no_text")
-    controller = InterviewController({}, generator=FakeGenerator(), detector=FakeDetector(),
-                                     cv_analyzer=FakeCvAnalyzer(error=error))
+    controller = InterviewController(
+        {}, generator=FakeGenerator(), detector=FakeDetector(), cv_analyzer=FakeCvAnalyzer(error=error)
+    )
     _upload_cv(controller)
     assert controller.state.cv_error == error.message
     assert controller.state.candidate_profile is None and not controller.state.cv_pending
@@ -454,6 +478,7 @@ def test_restart_drops_cv(controller):
 
 
 # ---------- CV match ----------
+
 
 def _with_cv(controller):
     controller.submit_cv("cv.pdf", b"%PDF")
@@ -520,3 +545,38 @@ def test_cv_match_error_is_remembered(controller, cv_matcher):
     assert controller.current_cv_match("Dev") is None
     assert controller.current_cv_match_error("Dev") == Message("error.cv_match_failed", {"detail": "down"})
     assert not controller.needs_cv_match("Dev")  # not retried on every rerun
+
+
+def test_failed_cv_match_can_recover_for_changed_position(controller, cv_matcher):
+    _with_cv(controller)
+    cv_matcher.error = CvMatchError("error.cv_match_failed", detail="temporary outage")
+    controller.match_cv("Dev", "Python")
+    assert controller.current_cv_match_error("Dev", "Python") is not None
+    assert controller.current_cv_match_error("Dev", "Java") is None
+    assert controller.needs_cv_match("Dev", "Java")
+
+    cv_matcher.error = None
+    controller.match_cv("Dev", "Java")
+
+    assert controller.current_cv_match("Dev", "Java").score == 70
+    assert controller.current_cv_match_error("Dev", "Java") is None
+    assert controller.current_cv_match("Dev", "Python") is None
+    assert len(cv_matcher.calls) == 2
+
+
+def test_replacing_cv_invalidates_match_even_with_same_filename(controller, cv_matcher):
+    _with_cv(controller)
+    controller.match_cv("Dev")
+    old_profile = controller.state.candidate_profile
+
+    controller.submit_cv("cv.pdf", b"replacement PDF")
+
+    assert controller.current_cv_match("Dev") is None
+    assert controller.current_cv_match_error("Dev") is None
+    assert not controller.needs_cv_match("Dev")  # analysis must finish first
+    controller.analyze_cv()
+    assert controller.state.candidate_profile is not old_profile
+    assert controller.needs_cv_match("Dev")
+    controller.match_cv("Dev")
+    assert cv_matcher.calls[-1][0] is controller.state.candidate_profile
+    assert len(cv_matcher.calls) == 2

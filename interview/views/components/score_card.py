@@ -17,7 +17,7 @@ Labels are locale keys (`locales/*.json`); pass `translate` to render them in th
 import html
 import math
 from dataclasses import dataclass
-from typing import Any, Callable, Optional, Tuple
+from typing import Any, Callable, Optional
 
 import streamlit.components.v1 as components
 
@@ -28,6 +28,7 @@ Translate = Callable[..., str]  # (key, **params) -> text
 
 def _english(key: str, **params: Any) -> str:
     return _translate("en", key, **params)
+
 
 DEFAULT_MAX_SCORE = 100
 
@@ -41,7 +42,7 @@ class ScoreBand:
 
 
 # Highest band first; the first band whose `min_percent` (share of the maximum) the score reaches wins.
-SCORE_BANDS: Tuple[ScoreBand, ...] = (
+SCORE_BANDS: tuple[ScoreBand, ...] = (
     ScoreBand(90, "score.band.excellent", "#15803d", "&#9733;"),  # dark green, star
     ScoreBand(75, "score.band.strong", "#16a34a", "&#10003;"),  # green, check
     ScoreBand(60, "score.band.good", "#84cc16", "&#10003;"),  # light green, check
@@ -119,8 +120,9 @@ html, body {{ margin: 0; padding: 0; background: transparent; }}
 """
 
 
-def render_score_card(score: Any, max_score: int = DEFAULT_MAX_SCORE, translate: Translate = _english,
-                      aria_label: Optional[str] = None) -> str:
+def render_score_card(
+    score: Any, max_score: int = DEFAULT_MAX_SCORE, translate: Translate = _english, aria_label: Optional[str] = None
+) -> str:
     """Standalone HTML document for the card. `score` is 0..max_score; None/invalid (or max_score <= 0)
     shows 'unavailable'. `aria_label` names the meter for screen readers (default: "Overall score")."""
     t = translate
@@ -160,9 +162,13 @@ def render_score_card(score: Any, max_score: int = DEFAULT_MAX_SCORE, translate:
 
     number_size = 76 if len(center_text) <= 2 else 62 if len(center_text) == 3 else 50  # more digits, less room
     # The maximum under the number ("/ 120"), so the points read correctly without the label below.
-    max_text = "" if value is None else (
-        f'<text class="sc-max" x="{c}" y="{_CENTER + 52:g}" text-anchor="middle" fill="#6b7280" '
-        f'font-family="Source Sans Pro, Source Sans 3, system-ui, -apple-system, sans-serif">/ {max_score}</text>'
+    max_text = (
+        ""
+        if value is None
+        else (
+            f'<text class="sc-max" x="{c}" y="{_CENTER + 52:g}" text-anchor="middle" fill="#6b7280" '
+            f'font-family="Source Sans Pro, Source Sans 3, system-ui, -apple-system, sans-serif">/ {max_score}</text>'
+        )
     )
 
     return f"""<!doctype html>
@@ -190,7 +196,12 @@ def render_score_card(score: Any, max_score: int = DEFAULT_MAX_SCORE, translate:
 """
 
 
-def score_card(score: Any, max_score: int = DEFAULT_MAX_SCORE, height: int = COMPONENT_HEIGHT,
-               translate: Translate = _english, aria_label: Optional[str] = None) -> None:
+def score_card(
+    score: Any,
+    max_score: int = DEFAULT_MAX_SCORE,
+    height: int = COMPONENT_HEIGHT,
+    translate: Translate = _english,
+    aria_label: Optional[str] = None,
+) -> None:
     """Render the score card in the current Streamlit container."""
     components.html(render_score_card(score, max_score, translate, aria_label), height=height)

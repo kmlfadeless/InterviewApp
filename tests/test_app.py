@@ -9,22 +9,29 @@ from streamlit.testing.v1 import AppTest
 
 from interview.controllers import Stage
 from interview.models import AnswerLength, InterviewSettings, Language, Position
-
 from interview.views.start_view import _SETTING_KEYS
 from tests.conftest import make_pdf
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 DEFAULTS = InterviewSettings()
 COUNT = DEFAULTS.total(has_cv=False)  # hard + soft skills
-QUESTIONS = json.dumps({
-    "cv": [f"CV question {i + 1}?" for i in range(DEFAULTS.cv_questions)],
-    "hard": [f"Question {i + 1}?" for i in range(DEFAULTS.hard_questions)],
-    "soft": [f"Question {DEFAULTS.hard_questions + i + 1}?" for i in range(DEFAULTS.soft_questions)],
-})
+QUESTIONS = json.dumps(
+    {
+        "cv": [f"CV question {i + 1}?" for i in range(DEFAULTS.cv_questions)],
+        "hard": [f"Question {i + 1}?" for i in range(DEFAULTS.hard_questions)],
+        "soft": [f"Question {DEFAULTS.hard_questions + i + 1}?" for i in range(DEFAULTS.soft_questions)],
+    }
+)
 
 
-EVALUATION = json.dumps({"score": 6, "explanation": "Partly right.",
-                         "mistakes": [{"wrong": "X", "correct": "Y"}], "expected_answer": "More detail."})
+EVALUATION = json.dumps(
+    {
+        "score": 6,
+        "explanation": "Partly right.",
+        "mistakes": [{"wrong": "X", "correct": "Y"}],
+        "expected_answer": "More detail.",
+    }
+)
 
 
 def _reply(system, user, temperature=1.0):
@@ -116,14 +123,16 @@ def test_typed_description_goes_to_the_prompt(at, llm):
 
 def test_detected_position_locks_description(at):
     _state(at).job_url = "https://example.com/job"
-    _state(at).detected_position = Position(name="Backend Developer", source_url="https://example.com/job",
-                                            summary="Builds APIs.", requirements=["Python"])
+    _state(at).detected_position = Position(
+        name="Backend Developer", source_url="https://example.com/job", summary="Builds APIs.", requirements=["Python"]
+    )
     at.run()
     assert not at.exception
     field = at.text_area(key="description_detected")
     assert field.disabled
     assert "Builds APIs." in field.value and "Requirements:\n• Python" in field.value
     assert not [w for w in at.text_area if w.key == "description_input"]
+
 
 def test_empty_answer_shows_warning(at):
     _start(at)
@@ -157,8 +166,8 @@ def test_language_switch_translates_ui_and_prompt(at, llm):
     assert "lang_de" not in [b.key for b in at.button]  # switcher only on the start page
 
 
-
 # ---------- settings ----------
+
 
 def test_settings_sliders_change_the_interview(at, llm):
     assert at.slider(key="cv_questions_slider").disabled  # no CV yet
@@ -166,8 +175,9 @@ def test_settings_sliders_change_the_interview(at, llm):
     at.slider(key="soft_questions_slider").set_value(1)
     at.select_slider(key="answer_length_slider").set_value(AnswerLength.SHORT).run()
     assert not at.exception
-    assert _state(at).settings == InterviewSettings(cv_questions=DEFAULTS.cv_questions, hard_questions=1,
-                                                    soft_questions=1, answer_length=AnswerLength.SHORT)
+    assert _state(at).settings == InterviewSettings(
+        cv_questions=DEFAULTS.cv_questions, hard_questions=1, soft_questions=1, answer_length=AnswerLength.SHORT
+    )
     assert any(c.value == "A few sentences per answer." for c in at.caption)
 
     _start(at)
@@ -189,18 +199,36 @@ def test_code_review_slider_follows_hard_skills(at):
     assert at.slider(key="code_review_slider").disabled and at.slider(key="code_review_slider").value == 0
 
 
-CHOICE_QUESTIONS = json.dumps({
-    "hard": [{"question": "Which keyword defines a function?", "options": ["def", "func", "lambda x"],
-              "correct": [0], "multiple": False, "explanation": "def defines a function."}],
-    "code_review": [{"question": "What is wrong here?", "language": "python", "code": "def f(x):\n    return x/0",
-                     "options": ["Division by zero", "Missing docstring", "Wrong indentation"],
-                     "correct": [0, 1], "multiple": True, "explanation": "x/0 always fails; no docstring."}],
-})
+CHOICE_QUESTIONS = json.dumps(
+    {
+        "hard": [
+            {
+                "question": "Which keyword defines a function?",
+                "options": ["def", "func", "lambda x"],
+                "correct": [0],
+                "multiple": False,
+                "explanation": "def defines a function.",
+            }
+        ],
+        "code_review": [
+            {
+                "question": "What is wrong here?",
+                "language": "python",
+                "code": "def f(x):\n    return x/0",
+                "options": ["Division by zero", "Missing docstring", "Wrong indentation"],
+                "correct": [0, 1],
+                "multiple": True,
+                "explanation": "x/0 always fails; no docstring.",
+            }
+        ],
+    }
+)
 
 
 def test_super_easy_interview_with_choices_and_code_review(at, llm):
     llm.side_effect = lambda system, user, temperature=1.0: (
-        EVALUATION if "Candidate's answer" in user else CHOICE_QUESTIONS)
+        EVALUATION if "Candidate's answer" in user else CHOICE_QUESTIONS
+    )
     at.slider(key="hard_questions_slider").set_value(2)
     at.slider(key="code_review_slider").set_value(1)
     at.slider(key="soft_questions_slider").set_value(0)
@@ -236,13 +264,19 @@ def test_no_questions_disables_start(at):
     assert at.button(key="start_btn").disabled
     assert at.warning[0].value == "Choose at least one question."
 
+
 # ---------- CV ----------
 
-CV_REPLY = json.dumps({
-    "status": "cv", "cv_language": "German", "summary": "Backend developer.",
-    "skills": [{"name": "Python", "level": "Expert, ~8 years"}], "tech_stack": ["Django"],
-    "red_flags": ["Gap 2020-2021"],
-})
+CV_REPLY = json.dumps(
+    {
+        "status": "cv",
+        "cv_language": "German",
+        "summary": "Backend developer.",
+        "skills": [{"name": "Python", "level": "Expert, ~8 years"}],
+        "tech_stack": ["Django"],
+        "red_flags": ["Gap 2020-2021"],
+    }
+)
 
 
 MATCH_REPLY = json.dumps({"score": 64, "summary": "Good Python, little cloud."})

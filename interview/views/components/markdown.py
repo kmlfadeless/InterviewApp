@@ -9,5 +9,6 @@ def escape_markdown(text: str, keep_code: bool = False) -> str:
     With `keep_code`, inline code spans (`like_this`) stay code: their content is literal anyway."""
     if not keep_code:
         return _SPECIAL.sub(r"\\\1", text)
-    return "".join(part if _CODE_SPAN.fullmatch(part) else _SPECIAL.sub(r"\\\1", part)
-                   for part in _CODE_SPAN.split(text))
+    return "".join(
+        part if _CODE_SPAN.fullmatch(part) else _SPECIAL.sub(r"\\\1", part) for part in _CODE_SPAN.split(text)
+    )

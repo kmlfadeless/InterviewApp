@@ -1,12 +1,12 @@
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
 from interview.errors import CvMatchError
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.cv_match import CvMatch
 from interview.models.language import Language, render_prompt
 from interview.models.position import Position
-from interview.services.llm_reply import clean_text, parse_json_object
+from interview.services.llm_reply import clean_text, parse_json_object, parse_score
 from interview.services.openrouter import OpenRouterConnector
 
 PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
@@ -33,8 +33,7 @@ class CvMatcher:
 
     @staticmethod
     def user_prompt(profile: CandidateProfile, position: Position) -> str:
-        parts = ["Rate how well this CV matches the position.", position.describe(),
-                 profile.describe()]
+        parts = ["Rate how well this CV matches the position.", position.describe(), profile.describe()]
         if CvMatcher.is_approximate(position):
             parts.append("Only the job title is known: infer its typical requirements and score conservatively.")
         return "\n\n".join(parts)
@@ -48,18 +47,12 @@ class CvMatcher:
         except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side
             raise CvMatchError("error.cv_match_failed", detail=str(exc)) from exc
         data = parse_json_object(reply)
-        score = self._score(data.get("score"))
+        score = parse_score(data.get("score"), CvMatch.MAX_SCORE)
         if score is None:
             raise CvMatchError("error.cv_match_failed", detail="no score in the reply")
-        return CvMatch(score=score, approximate=self.is_approximate(position), language=Language(language),
-                       summary=clean_text(data.get("summary"), self.MAX_SUMMARY_LENGTH))
-
-    @staticmethod
-    def _score(value: Any) -> Optional[int]:
-        if isinstance(value, bool):
-            return None
-        try:
-            score = round(float(value))
-        except (TypeError, ValueError, OverflowError):
-            return None
-        return min(max(score, 0), CvMatch.MAX_SCORE)
+        return CvMatch(
+            score=score,
+            approximate=self.is_approximate(position),
+            language=Language(language),
+            summary=clean_text(data.get("summary"), self.MAX_SUMMARY_LENGTH),
+        )

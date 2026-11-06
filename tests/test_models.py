@@ -3,24 +3,36 @@ import pytest
 from interview.errors import InvalidJobUrlError
 from interview.i18n import Message
 from interview.models import (
-    AnswerLength, Evaluation, InterviewResult, InterviewSettings, Interviewer, JobUrl, Language, Position, QuestionCategory,
-    QuestionChoice, QuestionText,
+    AnswerLength,
+    Evaluation,
+    Interviewer,
+    InterviewResult,
+    InterviewSettings,
+    JobUrl,
+    Language,
+    Position,
+    QuestionCategory,
+    QuestionChoice,
+    QuestionText,
 )
 from interview.models.language import render_prompt
 
-
 # ---------- Language ----------
+
 
 def test_language_default_is_english():
     assert Language.default() is Language.ENGLISH
 
 
-@pytest.mark.parametrize("lang, code, native", [
-    (Language.ENGLISH, "en", "English"),
-    (Language.GERMAN, "de", "Deutsch"),
-    (Language.UKRAINIAN, "uk", "Українська"),
-    (Language.RUSSIAN, "ru", "Русский"),
-])
+@pytest.mark.parametrize(
+    "lang, code, native",
+    [
+        (Language.ENGLISH, "en", "English"),
+        (Language.GERMAN, "de", "Deutsch"),
+        (Language.UKRAINIAN, "uk", "Українська"),
+        (Language.RUSSIAN, "ru", "Русский"),
+    ],
+)
 def test_language_code_and_native_name(lang, code, native):
     assert lang.code == code
     assert lang.native_name == native
@@ -37,14 +49,18 @@ def test_render_prompt_accepts_language_value():
 
 # ---------- JobUrl ----------
 
-@pytest.mark.parametrize("raw, expected", [
-    ("https://example.com/jobs/1", "https://example.com/jobs/1"),
-    ("  https://example.com/jobs/1  ", "https://example.com/jobs/1"),
-    ("example.com/jobs/1", "https://example.com/jobs/1"),
-    ("HTTP://Example.com", "http://Example.com/"),
-    ("https://example.com/jobs?id=5#apply", "https://example.com/jobs?id=5"),
-    ("http://93.184.216.34/job", "http://93.184.216.34/job"),
-])
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("https://example.com/jobs/1", "https://example.com/jobs/1"),
+        ("  https://example.com/jobs/1  ", "https://example.com/jobs/1"),
+        ("example.com/jobs/1", "https://example.com/jobs/1"),
+        ("HTTP://Example.com", "http://Example.com/"),
+        ("https://example.com/jobs?id=5#apply", "https://example.com/jobs?id=5"),
+        ("http://93.184.216.34/job", "http://93.184.216.34/job"),
+    ],
+)
 def test_job_url_parse_valid(raw, expected):
     assert str(JobUrl.parse(raw)) == expected
 
@@ -53,17 +69,20 @@ def test_job_url_host():
     assert JobUrl.parse("https://jobs.example.com:8443/x").host == "jobs.example.com"
 
 
-@pytest.mark.parametrize("raw, key", [
-    ("", "error.url_empty"),
-    ("   ", "error.url_empty"),
-    (None, "error.url_empty"),
-    ("https://exa mple.com", "error.url_invalid"),
-    ("not a url", "error.url_invalid"),
-    ("https://localhost/job", "error.url_invalid"),
-    ("https://-bad-.com", "error.url_invalid"),
-    ("ftp://example.com/file", "error.url_scheme"),
-    ("javascript://alert(1)", "error.url_scheme"),
-])
+@pytest.mark.parametrize(
+    "raw, key",
+    [
+        ("", "error.url_empty"),
+        ("   ", "error.url_empty"),
+        (None, "error.url_empty"),
+        ("https://exa mple.com", "error.url_invalid"),
+        ("not a url", "error.url_invalid"),
+        ("https://localhost/job", "error.url_invalid"),
+        ("https://-bad-.com", "error.url_invalid"),
+        ("ftp://example.com/file", "error.url_scheme"),
+        ("javascript://alert(1)", "error.url_scheme"),
+    ],
+)
 def test_job_url_parse_invalid(raw, key):
     with pytest.raises(InvalidJobUrlError) as info:
         JobUrl.parse(raw)
@@ -77,6 +96,7 @@ def test_job_url_invalid_message_carries_text():
 
 
 # ---------- Position ----------
+
 
 def test_position_general_when_name_blank():
     position = Position(name="   ")
@@ -95,8 +115,12 @@ def test_position_with_name_only():
 
 def test_position_describe_marks_details_as_data_and_skips_empty_ones():
     position = Position(
-        name="Data Engineer", company="ACME", summary=None,
-        tech_stack=["Python", "Spark"], requirements=[], responsibilities=["Build pipelines"],
+        name="Data Engineer",
+        company="ACME",
+        summary=None,
+        tech_stack=["Python", "Spark"],
+        requirements=[],
+        responsibilities=["Build pipelines"],
     )
     assert position.has_details
     text = position.describe()
@@ -108,7 +132,6 @@ def test_position_describe_marks_details_as_data_and_skips_empty_ones():
     assert "Responsibilities:\n- Build pipelines" in text
 
 
-
 def test_position_with_typed_description():
     position = Position(name="Dev", description="  Build APIs with Django.  ")
     assert position.has_details
@@ -117,7 +140,9 @@ def test_position_with_typed_description():
     assert "<<<\nBuild APIs with Django.\n>>>" in text
     assert not Position(name="Dev", description="   ").has_details
 
+
 # ---------- QuestionText ----------
+
 
 def test_question_text_strips_text_and_starts_unanswered():
     q = QuestionText("  Why us?  ")
@@ -145,6 +170,7 @@ def test_question_text_set_answer_normalizes():
 
 # ---------- Interviewer ----------
 
+
 def test_interviewer_requires_questions():
     with pytest.raises(ValueError):
         Interviewer([])
@@ -171,6 +197,7 @@ def test_single_question_is_first_and_last():
 
 
 # ---------- Evaluation / InterviewResult ----------
+
 
 def test_interview_result_totals_and_percent():
     q = QuestionText("Q")
@@ -228,12 +255,15 @@ def test_super_easy_is_the_only_choice_level():
     assert list(AnswerLength)[0] is AnswerLength.SUPER_EASY  # least effort first on the slider
 
 
-@pytest.mark.parametrize("kwargs", [
-    dict(options=["a"], correct=[0]),  # too few options
-    dict(options=["a", "b"], correct=[2]),
-    dict(options=["a", "b"], correct=[]),
-    dict(options=["a", "b", "c"], correct=[0, 1]),  # several correct, but single choice
-])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(options=["a"], correct=[0]),  # too few options
+        dict(options=["a", "b"], correct=[2]),
+        dict(options=["a", "b"], correct=[]),
+        dict(options=["a", "b", "c"], correct=[0, 1]),  # several correct, but single choice
+    ],
+)
 def test_choice_question_rejects_inconsistent_data(kwargs):
     with pytest.raises(ValueError):
         QuestionChoice("Q?", **kwargs)
@@ -249,8 +279,9 @@ def test_choice_question_validation_and_answer_text():
     assert single.correct_options == ["c"]
 
 
-@pytest.mark.parametrize("answer, score", [
-    ([0, 2], 10), ([0], 5), ([0, 1], 0), ([0, 1, 2], 5), ([1], 0), ([0, 1, 2, 3], 0)])  # selecting everything gives nothing
+@pytest.mark.parametrize(
+    "answer, score", [([0, 2], 10), ([0], 5), ([0, 1], 0), ([0, 1, 2], 5), ([1], 0), ([0, 1, 2, 3], 0)]
+)  # selecting everything gives nothing
 def test_multiple_choice_partial_scores(answer, score):
     question = QuestionChoice("Q?", ["a", "b", "c", "d"], [0, 2], multiple=True)
     question.set_answer(answer)

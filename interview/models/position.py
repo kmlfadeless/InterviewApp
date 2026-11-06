@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import Optional
 
 from interview.models.language import Language
 
@@ -26,10 +26,10 @@ class Position:
     company: Optional[str] = None
     seniority: Optional[str] = None  # e.g. "Senior", "Junior", "Lead"
     summary: Optional[str] = None  # one or two sentences about the role
-    responsibilities: List[str] = field(default_factory=list)
-    requirements: List[str] = field(default_factory=list)  # must-have skills and experience
-    nice_to_have: List[str] = field(default_factory=list)
-    tech_stack: List[str] = field(default_factory=list)  # languages, frameworks, tools, platforms
+    responsibilities: list[str] = field(default_factory=list)
+    requirements: list[str] = field(default_factory=list)  # must-have skills and experience
+    nice_to_have: list[str] = field(default_factory=list)
+    tech_stack: list[str] = field(default_factory=list)  # languages, frameworks, tools, platforms
 
     @property
     def is_general(self) -> bool:
@@ -43,9 +43,11 @@ class Position:
     @property
     def has_details(self) -> bool:
         """True when the job posting gave us anything beyond the title."""
-        return (bool(self.description and self.description.strip())
-                or any(text for _, text in self._detail_lines())
-                or any(items for _, items in self._detail_lists()))
+        return (
+            bool(self.description and self.description.strip())
+            or any(text for _, text in self._detail_lines())
+            or any(items for _, items in self._detail_lists())
+        )
 
     def describe(self) -> str:
         """Text describing the position for the LLM prompt."""
@@ -67,10 +69,10 @@ class Position:
             parts += ["Job description as given by the candidate:", "<<<", self.description.strip(), ">>>"]
         return "\n".join(parts)
 
-    def _detail_lines(self) -> List[Tuple[str, Optional[str]]]:
+    def _detail_lines(self) -> list[tuple[str, Optional[str]]]:
         return [("Company", self.company), ("Seniority", self.seniority), ("Summary", self.summary)]
 
-    def _detail_lists(self) -> List[Tuple[str, List[str]]]:
+    def _detail_lists(self) -> list[tuple[str, list[str]]]:
         return [
             ("Tech stack", self.tech_stack),
             ("Requirements", self.requirements),

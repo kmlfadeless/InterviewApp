@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.interview_settings import InterviewSettings
@@ -48,14 +48,14 @@ class QuestionGenerator:
         return render_prompt(self.instructions_file.read_text(encoding="utf-8"), language)
 
     @staticmethod
-    def user_prompt(position: Position, settings: InterviewSettings,
-                    profile: Optional[CandidateProfile] = None) -> str:
+    def user_prompt(position: Position, settings: InterviewSettings, profile: Optional[CandidateProfile] = None) -> str:
         counts = settings.counts(has_cv=profile is not None)
         parts = [position.describe()]
         if profile:
             parts.append(profile.describe())
-        wanted = ", ".join(f"{count} {_CATEGORY_NAMES[category]} (\"{category.value}\")"
-                           for category, count in counts.items())
+        wanted = ", ".join(
+            f'{count} {_CATEGORY_NAMES[category]} ("{category.value}")' for category, count in counts.items()
+        )
         answer_format = "multiple-choice" if settings.answer_length.is_choice else "free-text"
         example = ", ".join(f'"{category.value}": [...]' for category in counts)
         parts += [
@@ -66,9 +66,13 @@ class QuestionGenerator:
         ]
         return "\n\n".join(parts)
 
-    def generate(self, position: Position, language: Language = Language.default(),
-                 profile: Optional[CandidateProfile] = None,
-                 settings: Optional[InterviewSettings] = None) -> List[QuestionAbstract]:
+    def generate(
+        self,
+        position: Position,
+        language: Language = Language.default(),
+        profile: Optional[CandidateProfile] = None,
+        settings: Optional[InterviewSettings] = None,
+    ) -> list[QuestionAbstract]:
         """Questions are always in `language`, even when the position text is in another one. Questions about the CV
         are only generated with a candidate `profile`; the profile also tailors the other questions to the candidate."""
         settings = settings or InterviewSettings()
@@ -80,8 +84,11 @@ class QuestionGenerator:
         problem = ""
         for _ in range(self.ATTEMPTS):
             questions = self._parse(self.connector.complete(system, user), choice)
-            problem = "; ".join(f"{len(questions[c])} {c.value} questions, expected {n}"
-                                for c, n in counts.items() if len(questions[c]) < n)
+            problem = "; ".join(
+                f"{len(questions[c])} {c.value} questions, expected {n}"
+                for c, n in counts.items()
+                if len(questions[c]) < n
+            )
             if not problem:
                 return [question for category, count in counts.items() for question in questions[category][:count]]
         raise RuntimeError(f"Model returned {problem}.")
@@ -89,9 +96,9 @@ class QuestionGenerator:
     # ---------- parsing ----------
 
     @classmethod
-    def _parse(cls, reply: str, choice: bool) -> Dict[QuestionCategory, List[QuestionAbstract]]:
+    def _parse(cls, reply: str, choice: bool) -> dict[QuestionCategory, list[QuestionAbstract]]:
         data = parse_json_object(reply)
-        result: Dict[QuestionCategory, List[QuestionAbstract]] = {}
+        result: dict[QuestionCategory, list[QuestionAbstract]] = {}
         for category in QuestionCategory:
             raw = data.get(category.value)
             items = (cls._question(item, category, choice) for item in (raw if isinstance(raw, list) else []))
@@ -115,8 +122,9 @@ class QuestionGenerator:
         return cls._choice(raw, text, category, snippet)
 
     @classmethod
-    def _choice(cls, raw: Dict[str, Any], text: str, category: QuestionCategory,
-                snippet: Optional[CodeSnippet]) -> Optional[QuestionChoice]:
+    def _choice(
+        cls, raw: dict[str, Any], text: str, category: QuestionCategory, snippet: Optional[CodeSnippet]
+    ) -> Optional[QuestionChoice]:
         options = raw.get("options")
         correct = raw.get("correct")
         if not isinstance(options, list) or not isinstance(correct, list):
@@ -128,14 +136,20 @@ class QuestionGenerator:
         if any(not isinstance(i, int) or isinstance(i, bool) for i in correct):
             return None
         try:
-            return QuestionChoice(text, cleaned, correct, multiple=raw.get("multiple") is True or len(set(correct)) > 1,
-                                  explanation=clean_text(raw.get("explanation"), cls.MAX_EXPLANATION_LENGTH),
-                                  category=category, snippet=snippet)
+            return QuestionChoice(
+                text,
+                cleaned,
+                correct,
+                multiple=raw.get("multiple") is True or len(set(correct)) > 1,
+                explanation=clean_text(raw.get("explanation"), cls.MAX_EXPLANATION_LENGTH),
+                category=category,
+                snippet=snippet,
+            )
         except ValueError:
             return None
 
     @classmethod
-    def _snippet(cls, raw: Dict[str, Any]) -> Optional[CodeSnippet]:
+    def _snippet(cls, raw: dict[str, Any]) -> Optional[CodeSnippet]:
         """The code to review: line breaks and indentation kept, trailing blanks and surrounding empty lines dropped."""
         code = raw.get("code")
         if not isinstance(code, str):

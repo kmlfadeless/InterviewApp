@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Optional
 
 from interview.models.language import Language
 
@@ -24,9 +24,9 @@ class CandidateProfile:
     language: Language
     cv_language: Optional[str] = None  # original language of the CV, e.g. "German"
     summary: Optional[str] = None  # one or two sentences on who the candidate is
-    skills: List[Skill] = field(default_factory=list)
-    tech_stack: List[str] = field(default_factory=list)
-    red_flags: List[str] = field(default_factory=list)  # gaps, contradictions, implausible claims...
+    skills: list[Skill] = field(default_factory=list)
+    tech_stack: list[str] = field(default_factory=list)
+    red_flags: list[str] = field(default_factory=list)  # gaps, contradictions, implausible claims...
 
     def describe(self) -> str:
         """Text describing the candidate for LLM prompts."""

@@ -2,7 +2,8 @@ import streamlit as st
 
 from interview.controllers import InterviewController
 from interview.models import AnswerLength, CvMatch, InterviewSettings, Position
-from interview.views.components import escape_markdown as _md, language_switcher, loading_overlay, score_card
+from interview.views.components import escape_markdown as _md
+from interview.views.components import language_switcher, loading_overlay, score_card
 
 
 def _confirm_general_interview(controller: InterviewController) -> None:
@@ -15,8 +16,13 @@ def _confirm_general_interview(controller: InterviewController) -> None:
             st.rerun()
         # A click inside a dialog only reruns the dialog, so the state change goes in on_click
         # and st.rerun() then closes the dialog with a full rerun.
-        if proceed_col.button(t("dialog.proceed"), key="dialog_proceed", type="primary", use_container_width=True,
-                              on_click=controller.confirm_general_interview):
+        if proceed_col.button(
+            t("dialog.proceed"),
+            key="dialog_proceed",
+            type="primary",
+            use_container_width=True,
+            on_click=controller.confirm_general_interview,
+        ):
             st.rerun()
 
     # Built per call (not a module-level decorator) so the title follows the app language.
@@ -32,21 +38,34 @@ def _job_url_field(controller: InterviewController) -> None:
     if state.detected_title:
         # Locked while a detected title is in use; the red bin button reverts to manual entry.
         url_col.text_input(label, value=state.job_url, key="job_url_locked", disabled=True)
-        btn_col.button("", icon=":material/delete:", key="clear_url_btn", use_container_width=True,
-                       help=t("start.clear_help"), on_click=controller.clear_job_url)
+        btn_col.button(
+            "",
+            icon=":material/delete:",
+            key="clear_url_btn",
+            use_container_width=True,
+            help=t("start.clear_help"),
+            on_click=controller.clear_job_url,
+        )
         st.caption(f":green[:material/check_circle:] {t('start.detected')}")
         return
 
     url_col.text_input(
-        label, key="job_url_input", value=state.job_url,
+        label,
+        key="job_url_input",
+        value=state.job_url,
         placeholder="https://company.com/careers/senior-python-developer",
         help=t("start.job_url_help"),
         on_change=lambda: controller.submit_job_url(st.session_state.get("job_url_input", "")),
     )
     # Enter doesn't exist on touch keyboards in a useful way, so fetching also has an explicit button.
-    btn_col.button(t("start.fetch"), icon=":material/search:", key="fetch_url_btn", use_container_width=True,
-                   help=t("start.fetch_help"),
-                   on_click=lambda: controller.fetch_job_url(st.session_state.get("job_url_input", "")))
+    btn_col.button(
+        t("start.fetch"),
+        icon=":material/search:",
+        key="fetch_url_btn",
+        use_container_width=True,
+        help=t("start.fetch_help"),
+        on_click=lambda: controller.fetch_job_url(st.session_state.get("job_url_input", "")),
+    )
     if state.url_error:
         st.error(t(state.url_error), icon=":material/link_off:")
 
@@ -58,20 +77,27 @@ def _position_field(controller: InterviewController) -> str:
         st.text_input(label, value=state.detected_title, key="position_detected", disabled=True)
         return state.detected_title
     # `value` restores the name when we come back here (e.g. after a failed question generation).
-    return st.text_input(label, key="position_input", value=state.position.name,
-                         placeholder=t("start.position_placeholder"))
+    return st.text_input(
+        label, key="position_input", value=state.position.name, placeholder=t("start.position_placeholder")
+    )
 
 
 def _detected_description(controller: InterviewController) -> str:
     """The details read from the job posting, as plain text in the app language (they were translated at detection)."""
     position, t = controller.state.detected_position, controller.t
-    lines = [f"{t(key)}: {value}" for key, value in (("position.company", position.company),
-                                                       ("position.seniority", position.seniority)) if value]
+    lines = [
+        f"{t(key)}: {value}"
+        for key, value in (("position.company", position.company), ("position.seniority", position.seniority))
+        if value
+    ]
     if position.summary:
         lines += ["", position.summary]
-    for key, items in (("position.tech_stack", position.tech_stack), ("position.requirements", position.requirements),
-                       ("position.nice_to_have", position.nice_to_have),
-                       ("position.responsibilities", position.responsibilities)):
+    for key, items in (
+        ("position.tech_stack", position.tech_stack),
+        ("position.requirements", position.requirements),
+        ("position.nice_to_have", position.nice_to_have),
+        ("position.responsibilities", position.responsibilities),
+    ):
         if items:
             lines += ["", f"{t(key)}:"] + [f"• {item}" for item in items]
     return "\n".join(lines).strip()
@@ -83,13 +109,24 @@ def _description_field(controller: InterviewController) -> str:
     label = t("start.description_label")
     if state.detected_title:
         # Shown only for reference: the detected details themselves go to the LLM (see Position.describe).
-        st.text_area(label, value=_detected_description(controller) or t("start.description_none"),
-                     key="description_detected", disabled=True, height=200)
+        st.text_area(
+            label,
+            value=_detected_description(controller) or t("start.description_none"),
+            key="description_detected",
+            disabled=True,
+            height=200,
+        )
         return ""
     # `value` restores the text when we come back here (e.g. after a failed question generation).
-    return st.text_area(label, key="description_input", value=state.position.description or "",
-                        placeholder=t("start.description_placeholder"), help=t("start.description_help"),
-                        max_chars=Position.MAX_DESCRIPTION_LENGTH, height=200)
+    return st.text_area(
+        label,
+        key="description_input",
+        value=state.position.description or "",
+        placeholder=t("start.description_placeholder"),
+        help=t("start.description_help"),
+        max_chars=Position.MAX_DESCRIPTION_LENGTH,
+        height=200,
+    )
 
 
 def _cv_profile(controller: InterviewController) -> None:
@@ -114,8 +151,14 @@ def _cv_field(controller: InterviewController) -> None:
         row = st.container(key="cv_row")
         text_col, btn_col = row.columns([0.82, 0.18], vertical_alignment="center")
         text_col.markdown(f":green[:material/check_circle:] {t('start.cv_analyzed', name=_md(state.cv_name))}")
-        btn_col.button("", icon=":material/delete:", key="clear_cv_btn", use_container_width=True,
-                       help=t("start.cv_clear_help"), on_click=controller.clear_cv)
+        btn_col.button(
+            "",
+            icon=":material/delete:",
+            key="clear_cv_btn",
+            use_container_width=True,
+            help=t("start.cv_clear_help"),
+            on_click=controller.clear_cv,
+        )
         _cv_profile(controller)
         return
 
@@ -127,8 +170,7 @@ def _cv_field(controller: InterviewController) -> None:
             controller.clear_cv()
 
     # Not rendered while a profile is shown, so Streamlit drops the widget state and it comes back empty.
-    st.file_uploader(t("start.cv_label"), type=["pdf"], key="cv_upload", help=t("start.cv_help"),
-                     on_change=on_upload)
+    st.file_uploader(t("start.cv_label"), type=["pdf"], key="cv_upload", help=t("start.cv_help"), on_change=on_upload)
     if state.cv_error:
         st.error(t(state.cv_error), icon=":material/description:")
 
@@ -177,8 +219,9 @@ def _settings(controller: InterviewController) -> None:
     def on_change() -> None:
         # A key may be missing when the callback runs after the start page is gone: keep the current value then.
         current = controller.state.settings
-        controller.update_settings(**{name: st.session_state.get(key, getattr(current, name))
-                                      for name, key in _SETTING_KEYS.items()})
+        controller.update_settings(
+            **{name: st.session_state.get(key, getattr(current, name)) for name, key in _SETTING_KEYS.items()}
+        )
         # Fewer hard-skill questions may have lowered the code-review count: move that slider along.
         if _SETTING_KEYS["code_review_questions"] in st.session_state:
             st.session_state[_SETTING_KEYS["code_review_questions"]] = controller.state.settings.code_review_questions
@@ -187,22 +230,56 @@ def _settings(controller: InterviewController) -> None:
         st.subheader(t("start.settings_title"), anchor=False)
         st.caption(t("start.settings_intro"))
         limit = InterviewSettings.MAX_PER_CATEGORY
-        st.slider(t("start.cv_questions"), 0, limit, settings.cv_questions, key=_SETTING_KEYS["cv_questions"],
-                  on_change=on_change, disabled=not has_cv,
-                  help=t("start.cv_questions_help" if has_cv else "start.cv_questions_no_cv"))
-        st.slider(t("start.hard_questions"), 0, limit, settings.hard_questions, key=_SETTING_KEYS["hard_questions"],
-                  on_change=on_change, help=t("start.hard_questions_help"))
+        st.slider(
+            t("start.cv_questions"),
+            0,
+            limit,
+            settings.cv_questions,
+            key=_SETTING_KEYS["cv_questions"],
+            on_change=on_change,
+            disabled=not has_cv,
+            help=t("start.cv_questions_help" if has_cv else "start.cv_questions_no_cv"),
+        )
+        st.slider(
+            t("start.hard_questions"),
+            0,
+            limit,
+            settings.hard_questions,
+            key=_SETTING_KEYS["hard_questions"],
+            on_change=on_change,
+            help=t("start.hard_questions_help"),
+        )
         # Part of the hard-skill questions, so it goes up to their count (a slider needs max > min: 1 while disabled).
-        st.slider(t("start.code_review_questions"), 0, max(settings.hard_questions, 1), settings.code_review_questions,
-                  key=_SETTING_KEYS["code_review_questions"], on_change=on_change,
-                  disabled=not settings.hard_questions, help=t("start.code_review_questions_help"))
-        st.slider(t("start.soft_questions"), 0, limit, settings.soft_questions, key=_SETTING_KEYS["soft_questions"],
-                  on_change=on_change, help=t("start.soft_questions_help"))
+        st.slider(
+            t("start.code_review_questions"),
+            0,
+            max(settings.hard_questions, 1),
+            settings.code_review_questions,
+            key=_SETTING_KEYS["code_review_questions"],
+            on_change=on_change,
+            disabled=not settings.hard_questions,
+            help=t("start.code_review_questions_help"),
+        )
+        st.slider(
+            t("start.soft_questions"),
+            0,
+            limit,
+            settings.soft_questions,
+            key=_SETTING_KEYS["soft_questions"],
+            on_change=on_change,
+            help=t("start.soft_questions_help"),
+        )
         # Labels computed up front: Streamlit may call format_func outside this script run.
         labels = {length: t(f"length.{length.value}") for length in AnswerLength}
-        st.select_slider(t("start.answer_length"), options=list(AnswerLength), value=settings.answer_length,
-                         format_func=labels.__getitem__, key=_SETTING_KEYS["answer_length"],
-                         on_change=on_change, help=t("start.answer_length_help"))
+        st.select_slider(
+            t("start.answer_length"),
+            options=list(AnswerLength),
+            value=settings.answer_length,
+            format_func=labels.__getitem__,
+            key=_SETTING_KEYS["answer_length"],
+            on_change=on_change,
+            help=t("start.answer_length_help"),
+        )
         st.caption(t(f"length.{settings.answer_length.value}_hint"))
         if not controller.question_count:
             st.warning(t("start.no_questions"), icon=":material/warning:")
@@ -224,8 +301,9 @@ def render(controller: InterviewController) -> None:
     _cv_match(controller, name, description)
     _settings(controller)
     with st.container(horizontal_alignment="center"):
-        start_clicked = st.button(t("start.start"), key="start_btn", type="primary",
-                                  disabled=not controller.question_count)
+        start_clicked = st.button(
+            t("start.start"), key="start_btn", type="primary", disabled=not controller.question_count
+        )
 
     if state.detection_pending:
         # Runs before handling Start, so a click that also blurred the link field waits for the result.

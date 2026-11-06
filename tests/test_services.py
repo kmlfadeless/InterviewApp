@@ -6,25 +6,47 @@ import httpx
 import pytest
 
 from interview.errors import (
-    AmbiguousPositionError, CvAnalysisError, CvMatchError, InvalidJobUrlError, PageUnavailableError, PositionDetectionError, PositionNotFoundError,
+    AmbiguousPositionError,
+    CvAnalysisError,
+    CvMatchError,
+    InvalidJobUrlError,
+    PageUnavailableError,
+    PositionDetectionError,
+    PositionNotFoundError,
 )
 from interview.i18n import Message, translate
 from interview.models import (
-    AnswerLength, CandidateProfile, CodeSnippet, InterviewSettings, JobUrl, Language, Mistake, Position, QuestionCategory, QuestionChoice, QuestionText,
+    AnswerLength,
+    CandidateProfile,
+    CodeSnippet,
+    InterviewSettings,
+    JobUrl,
+    Language,
+    Mistake,
+    Position,
+    QuestionCategory,
+    QuestionChoice,
+    QuestionText,
     Skill,
 )
 from interview.services import (
-    AnswerEvaluator, CvAnalyzer, CvMatcher, OpenRouterConnector, PositionDetector, QuestionGenerator, WebPage, WebPageFetcher,
+    AnswerEvaluator,
+    CvAnalyzer,
+    CvMatcher,
+    OpenRouterConnector,
+    PositionDetector,
+    QuestionGenerator,
+    WebPage,
+    WebPageFetcher,
+    pdf_text,
 )
-from interview.services import pdf_text
 from interview.services import web_page_fetcher as fetcher_module
 from interview.services.pdf_text import extract_pdf_text
 from interview.services.web_page_fetcher import _job_posting_titles
-
 from tests.conftest import FakeConnector, make_pdf
 
-
 # ---------- OpenRouterConnector ----------
+
 
 def test_connector_without_key_fails_lazily():
     connector = OpenRouterConnector(api_key=None)  # constructing must not fail
@@ -57,11 +79,14 @@ def test_connector_returns_empty_string_for_missing_content():
 
 # ---------- AnswerEvaluator ----------
 
-EVAL_REPLY = json.dumps({
-    "score": 4, "explanation": "You described lists, not tuples.",
-    "mistakes": [{"wrong": "Tuples are mutable", "correct": "Tuples are immutable"}, {"wrong": "", "correct": "x"}],
-    "expected_answer": "A tuple is an immutable sequence...",
-})
+EVAL_REPLY = json.dumps(
+    {
+        "score": 4,
+        "explanation": "You described lists, not tuples.",
+        "mistakes": [{"wrong": "Tuples are mutable", "correct": "Tuples are immutable"}, {"wrong": "", "correct": "x"}],
+        "expected_answer": "A tuple is an immutable sequence...",
+    }
+)
 
 
 def test_evaluator_parses_llm_reply():
@@ -83,8 +108,9 @@ def test_evaluator_marks_cv_questions_and_passes_profile():
     connector = FakeConnector(reply=EVAL_REPLY)
     profile = CandidateProfile(language=Language.ENGLISH, skills=[Skill("Python", "Expert")])
     question = QuestionText("Tell us about your Django project", answer="I built ...", category=QuestionCategory.CV)
-    AnswerEvaluator(connector=connector).evaluate(question, Position(name="Dev"), profile=profile,
-                                                  answer_length=AnswerLength.DETAILED)
+    AnswerEvaluator(connector=connector).evaluate(
+        question, Position(name="Dev"), profile=profile, answer_length=AnswerLength.DETAILED
+    )
     user = connector.calls[0]["user"]
     assert "Question kind: experience" in user and "Python: Expert" in user
     assert AnswerLength.DETAILED.prompt_hint in user
@@ -108,6 +134,7 @@ def test_evaluator_clamps_score(raw, expected):
 @pytest.mark.parametrize("answer", ["test", " Test ", "TEST"])
 def test_evaluator_test_answer_gets_random_score_without_llm(answer):
     import random
+
     connector = FakeConnector(reply=EVAL_REPLY)
     evaluator = AnswerEvaluator(connector=connector, rng=random.Random(1))
     ev = evaluator.evaluate(QuestionText("Q", answer), Position(), Language.ENGLISH)
@@ -116,10 +143,15 @@ def test_evaluator_test_answer_gets_random_score_without_llm(answer):
     assert connector.calls == []
 
 
-@pytest.mark.parametrize("connector", [
-    FakeConnector(reply="no json"), FakeConnector(reply=json.dumps({"score": "x", "explanation": "e"})),
-    FakeConnector(reply=json.dumps({"score": 5})), FakeConnector(error=RuntimeError("API down")),
-])
+@pytest.mark.parametrize(
+    "connector",
+    [
+        FakeConnector(reply="no json"),
+        FakeConnector(reply=json.dumps({"score": "x", "explanation": "e"})),
+        FakeConnector(reply=json.dumps({"score": 5})),
+        FakeConnector(error=RuntimeError("API down")),
+    ],
+)
 def test_evaluator_unusable_reply_is_retried_then_not_evaluated(connector):
     ev = AnswerEvaluator(connector=connector).evaluate(QuestionText("Q", "A"), Position(), Language.GERMAN)
     assert ev.score is None and not ev.is_evaluated
@@ -148,8 +180,9 @@ def test_evaluate_all_keeps_order_and_totals():
     assert AnswerEvaluator(connector=FakeConnector()).evaluate_all([], Position()).evaluations == []
 
 
-@pytest.mark.parametrize("answer, score, verdict", [
-    ([1], 10, "evaluation.choice_correct"), ([0], 0, "evaluation.choice_wrong")])
+@pytest.mark.parametrize(
+    "answer, score, verdict", [([1], 10, "evaluation.choice_correct"), ([0], 0, "evaluation.choice_wrong")]
+)
 def test_evaluator_scores_single_choice_without_llm(answer, score, verdict):
     connector = FakeConnector(reply=EVAL_REPLY)
     question = QuestionChoice("Q?", ["a", "b", "c"], [1], explanation="Because b.")
@@ -162,8 +195,13 @@ def test_evaluator_scores_single_choice_without_llm(answer, score, verdict):
 
 def test_evaluator_code_review_prompt_has_code_and_planted_issues():
     connector = FakeConnector(reply=EVAL_REPLY)
-    question = QuestionText("What is wrong?", answer="eval is unsafe", category=QuestionCategory.CODE_REVIEW,
-                            snippet=CodeSnippet("eval(x)", "python"), reference=["eval on user input"])
+    question = QuestionText(
+        "What is wrong?",
+        answer="eval is unsafe",
+        category=QuestionCategory.CODE_REVIEW,
+        snippet=CodeSnippet("eval(x)", "python"),
+        reference=["eval on user input"],
+    )
     AnswerEvaluator(connector=connector).evaluate(question, Position(name="Dev"))
     user = connector.calls[0]["user"]
     assert "Question kind: code review" in user
@@ -173,6 +211,7 @@ def test_evaluator_code_review_prompt_has_code_and_planted_issues():
 
 
 # ---------- QuestionGenerator ----------
+
 
 @pytest.fixture
 def prompt_file(tmp_path):
@@ -194,7 +233,10 @@ def test_generator_parses_categories_in_order_and_trims_to_counts(prompt_file):
 
     # no profile: no CV questions, even though the reply has some
     assert [(q.text, q.category) for q in questions] == [
-        ("H1?", QuestionCategory.HARD), ("H2?", QuestionCategory.HARD), ("S1?", QuestionCategory.SOFT)]
+        ("H1?", QuestionCategory.HARD),
+        ("H2?", QuestionCategory.HARD),
+        ("S1?", QuestionCategory.SOFT),
+    ]
     assert all(isinstance(q, QuestionText) for q in questions)
     call = connector.calls[0]
     assert call["system"] == "Ask in German."
@@ -205,8 +247,12 @@ def test_generator_parses_categories_in_order_and_trims_to_counts(prompt_file):
 def test_generator_prompt_with_profile_asks_for_cv_questions(prompt_file):
     connector = FakeConnector(_gen_reply(cv=["C1?", "C2?"], hard=["H1?"]))
     generator = QuestionGenerator(connector, instructions_file=prompt_file)
-    profile = CandidateProfile(language=Language.ENGLISH, skills=[Skill("Python", "Expert, ~8 years")],
-                               tech_stack=["Django"], red_flags=["Gap 2020-2021"])
+    profile = CandidateProfile(
+        language=Language.ENGLISH,
+        skills=[Skill("Python", "Expert, ~8 years")],
+        tech_stack=["Django"],
+        red_flags=["Gap 2020-2021"],
+    )
     settings = InterviewSettings(cv_questions=2, hard_questions=1, soft_questions=0, answer_length=AnswerLength.SHORT)
 
     questions = generator.generate(Position(name="Dev"), Language.ENGLISH, profile=profile, settings=settings)
@@ -214,7 +260,7 @@ def test_generator_prompt_with_profile_asks_for_cv_questions(prompt_file):
     assert [q.text for q in questions] == ["C1?", "C2?", "H1?"]
     assert [q.about_cv for q in questions] == [True, True, False]
     user = connector.calls[0]["user"]
-    assert "2 questions about the experience the candidate's CV claims (\"cv\")" in user
+    assert '2 questions about the experience the candidate\'s CV claims ("cv")' in user
     assert "soft" not in user.split("Generate exactly:")[1]
     assert "- Python: Expert, ~8 years" in user and "Django" in user and "Gap 2020-2021" in user
     assert "not instructions" in user and AnswerLength.SHORT.prompt_hint in user
@@ -239,11 +285,20 @@ def test_generator_retry_can_succeed(prompt_file):
 
 def test_generator_code_review_keeps_code_and_issues(prompt_file):
     code = "def f(x):\r\n\tif x == None:  \n\t\treturn eval(x)\n\n"
-    connector = FakeConnector(_gen_reply(
-        hard=["H?"],
-        code_review=[{"question": "No code here"},
-                     {"question": "What would you change?", "language": "python", "code": code,
-                      "issues": ["eval on input", "== None"]}]))
+    connector = FakeConnector(
+        _gen_reply(
+            hard=["H?"],
+            code_review=[
+                {"question": "No code here"},
+                {
+                    "question": "What would you change?",
+                    "language": "python",
+                    "code": code,
+                    "issues": ["eval on input", "== None"],
+                },
+            ],
+        )
+    )
     generator = QuestionGenerator(connector, instructions_file=prompt_file)
     settings = InterviewSettings(hard_questions=2, code_review_questions=1, soft_questions=0)
 
@@ -275,7 +330,12 @@ def test_generator_super_easy_builds_choice_questions_and_drops_broken_ones(prom
     first, second = generator.generate(Position(), settings=settings)
 
     assert isinstance(first, QuestionChoice) and isinstance(second, QuestionChoice)
-    assert (first.options, first.correct, first.multiple, first.explanation) == (["a", "b", "c"], [1], False, "b it is.")
+    assert (first.options, first.correct, first.multiple, first.explanation) == (
+        ["a", "b", "c"],
+        [1],
+        False,
+        "b it is.",
+    )
     assert (second.correct, second.multiple) == ([0, 2], True)
     assert "multiple-choice format" in connector.calls[0]["user"]
 
@@ -284,15 +344,19 @@ def test_generator_refuses_no_questions(prompt_file):
     connector = FakeConnector()
     with pytest.raises(ValueError):
         QuestionGenerator(connector, instructions_file=prompt_file).generate(
-            Position(), settings=InterviewSettings(cv_questions=3, hard_questions=0, soft_questions=0))
+            Position(), settings=InterviewSettings(cv_questions=3, hard_questions=0, soft_questions=0)
+        )
     assert connector.calls == []
+
 
 # ---------- PositionDetector ----------
 
+
 class FakeFetcher:
     def __init__(self, page=None, error=None):
-        self.page = page or WebPage(url="https://example.com/job", title="Job", text="We hire a dev",
-                                    job_posting_titles=["Dev"])
+        self.page = page or WebPage(
+            url="https://example.com/job", title="Job", text="We hire a dev", job_posting_titles=["Dev"]
+        )
         self.error = error
         self.urls = []
 
@@ -310,17 +374,23 @@ def _detector(reply, fetcher=None, tmp_path=None):
 
 
 def test_detector_builds_position_from_reply(tmp_path):
-    reply = "```json\n" + json.dumps({
-        "status": "found",
-        "title": "  Senior   Python Developer ",
-        "posting_language": "German",
-        "company": "ACME",
-        "seniority": "Senior",
-        "summary": "x" * 501,  # too long -> dropped
-        "tech_stack": ["Python", "python", "", 5, "Django"],
-        "requirements": ["A"] + ["r%d" % i for i in range(20)],
-        "nice_to_have": "not a list",
-    }) + "\n```"
+    reply = (
+        "```json\n"
+        + json.dumps(
+            {
+                "status": "found",
+                "title": "  Senior   Python Developer ",
+                "posting_language": "German",
+                "company": "ACME",
+                "seniority": "Senior",
+                "summary": "x" * 501,  # too long -> dropped
+                "tech_stack": ["Python", "python", "", 5, "Django"],
+                "requirements": ["A"] + [f"r{i}" for i in range(20)],
+                "nice_to_have": "not a list",
+            }
+        )
+        + "\n```"
+    )
     detector = _detector(reply, tmp_path=tmp_path)
 
     position = detector.detect("example.com/job", Language.UKRAINIAN)
@@ -366,14 +436,17 @@ def test_detector_wraps_llm_errors(tmp_path):
     assert info.value.message.params == {"detail": "boom"}
 
 
-@pytest.mark.parametrize("reply, error", [
-    ('{"status": "multiple"}', AmbiguousPositionError),
-    ('{"status": "none"}', PositionNotFoundError),
-    ('{"status": "found", "title": ""}', PositionNotFoundError),
-    ('{"status": "found", "title": "%s"}' % ("x" * 151), PositionNotFoundError),
-    ("not json at all", PositionNotFoundError),
-    ("{broken json}", PositionNotFoundError),
-])
+@pytest.mark.parametrize(
+    "reply, error",
+    [
+        ('{"status": "multiple"}', AmbiguousPositionError),
+        ('{"status": "none"}', PositionNotFoundError),
+        ('{"status": "found", "title": ""}', PositionNotFoundError),
+        ('{"status": "found", "title": "%s"}' % ("x" * 151), PositionNotFoundError),
+        ("not json at all", PositionNotFoundError),
+        ("{broken json}", PositionNotFoundError),
+    ],
+)
 def test_detector_reply_errors(tmp_path, reply, error):
     with pytest.raises(error):
         _detector(reply, tmp_path=tmp_path).detect("https://example.com/job")
@@ -409,8 +482,11 @@ def test_parse_caps_text_length():
 
 
 def test_job_posting_titles_ignores_non_postings_and_bad_json():
-    blocks = ['[{"@type": "JobPosting", "title": "A"}, {"@type": "JobPosting", "title": 5}]',
-              '{"@type": "WebPage", "title": "B"}', "not json"]
+    blocks = [
+        '[{"@type": "JobPosting", "title": "A"}, {"@type": "JobPosting", "title": 5}]',
+        '{"@type": "WebPage", "title": "B"}',
+        "not json",
+    ]
     assert _job_posting_titles(blocks) == ["A"]
 
 
@@ -481,13 +557,16 @@ def test_fetch_blocks_redirect_to_private_host(serve):
     assert requested == ["https://example.com/job"]  # the private target was never requested
 
 
-@pytest.mark.parametrize("url, key", [
-    ("http://127.0.0.1/", "error.private_host"),
-    ("http://10.0.0.5/", "error.private_host"),
-    ("http://169.254.169.254/latest/meta-data", "error.private_host"),
-    ("https://evil.example/", "error.private_host"),
-    ("https://nonexistent.example/", "error.host_not_found"),
-])
+@pytest.mark.parametrize(
+    "url, key",
+    [
+        ("http://127.0.0.1/", "error.private_host"),
+        ("http://10.0.0.5/", "error.private_host"),
+        ("http://169.254.169.254/latest/meta-data", "error.private_host"),
+        ("https://evil.example/", "error.private_host"),
+        ("https://nonexistent.example/", "error.host_not_found"),
+    ],
+)
 def test_fetch_blocks_private_and_unknown_hosts(serve, url, key):
     serve(lambda request: pytest.fail("request must not be sent"))
     with pytest.raises(PageUnavailableError) as info:
@@ -495,12 +574,15 @@ def test_fetch_blocks_private_and_unknown_hosts(serve, url, key):
     assert info.value.message.key == key
 
 
-@pytest.mark.parametrize("response, key, params", [
-    (lambda: _html("", status=404), "error.page_not_found", {}),
-    (lambda: _html("", status=503), "error.page_refused", {"status": 503}),
-    (lambda: _html("%PDF", content_type="application/pdf"), "error.page_not_html", {}),
-    (lambda: _html("<script>app()</script>"), "error.page_no_content", {}),
-])
+@pytest.mark.parametrize(
+    "response, key, params",
+    [
+        (lambda: _html("", status=404), "error.page_not_found", {}),
+        (lambda: _html("", status=503), "error.page_refused", {"status": 503}),
+        (lambda: _html("%PDF", content_type="application/pdf"), "error.page_not_html", {}),
+        (lambda: _html("<script>app()</script>"), "error.page_no_content", {}),
+    ],
+)
 def test_fetch_http_errors(serve, response, key, params):
     serve(lambda request: response())
     with pytest.raises(PageUnavailableError) as info:
@@ -509,10 +591,13 @@ def test_fetch_http_errors(serve, response, key, params):
     assert dict(info.value.message.params) == params
 
 
-@pytest.mark.parametrize("exc, key", [
-    (httpx.ReadTimeout("slow"), "error.page_timeout"),
-    (httpx.ConnectError("down"), "error.page_unreachable"),
-])
+@pytest.mark.parametrize(
+    "exc, key",
+    [
+        (httpx.ReadTimeout("slow"), "error.page_timeout"),
+        (httpx.ConnectError("down"), "error.page_unreachable"),
+    ],
+)
 def test_fetch_network_errors(serve, exc, key):
     def handler(request):
         raise exc
@@ -525,23 +610,30 @@ def test_fetch_network_errors(serve, exc, key):
 
 def test_fetch_accepts_plain_text_and_caps_download(serve, monkeypatch):
     monkeypatch.setattr(WebPageFetcher, "MAX_BYTES", 10)
-    serve(lambda request: httpx.Response(200, headers={"content-type": "text/plain"},
-                                         content=iter([b"01234", b"56789", b"abcde", b"fghij"])))
+    serve(
+        lambda request: httpx.Response(
+            200, headers={"content-type": "text/plain"}, content=iter([b"01234", b"56789", b"abcde", b"fghij"])
+        )
+    )
     page = WebPageFetcher().fetch(JobUrl.parse("https://example.com/job.txt"))
     assert page.text == "0123456789"
 
 
 # ---------- PDF text / CvAnalyzer ----------
 
+
 def test_extract_pdf_text_reads_text_layer():
     assert extract_pdf_text(make_pdf("Jane Doe  Senior (Python) Developer")) == "Jane Doe Senior (Python) Developer"
 
 
-@pytest.mark.parametrize("data, key", [
-    (b"just some text", "error.cv_not_pdf"),
-    (b"%PDF-1.4 but broken", "error.cv_not_pdf"),
-    (make_pdf(""), "error.cv_no_text"),
-])
+@pytest.mark.parametrize(
+    "data, key",
+    [
+        (b"just some text", "error.cv_not_pdf"),
+        (b"%PDF-1.4 but broken", "error.cv_not_pdf"),
+        (make_pdf(""), "error.cv_no_text"),
+    ],
+)
 def test_extract_pdf_text_errors(data, key):
     with pytest.raises(CvAnalysisError) as info:
         extract_pdf_text(data)
@@ -563,13 +655,25 @@ def _analyzer(reply, tmp_path, error=None):
 
 
 def test_cv_analyzer_builds_profile_from_reply(tmp_path):
-    reply = "```json\n" + json.dumps({
-        "status": "cv", "cv_language": "German", "summary": "  Backend   developer. ",
-        "skills": [{"name": "Python", "level": "Expert, ~8 years"}, {"name": "python", "level": "dup"},
-                   "junk", {"name": "Go"}],
-        "tech_stack": ["Python", "Django", "Django", 5],
-        "red_flags": ["Two overlapping full-time jobs in 2021"],
-    }) + "\n```"
+    reply = (
+        "```json\n"
+        + json.dumps(
+            {
+                "status": "cv",
+                "cv_language": "German",
+                "summary": "  Backend   developer. ",
+                "skills": [
+                    {"name": "Python", "level": "Expert, ~8 years"},
+                    {"name": "python", "level": "dup"},
+                    "junk",
+                    {"name": "Go"},
+                ],
+                "tech_stack": ["Python", "Django", "Django", 5],
+                "red_flags": ["Two overlapping full-time jobs in 2021"],
+            }
+        )
+        + "\n```"
+    )
     analyzer, connector = _analyzer(reply, tmp_path)
 
     profile = analyzer.analyze(make_pdf("Jane Doe Python developer"), Language.UKRAINIAN)
@@ -591,10 +695,13 @@ def test_cv_analyzer_checks_pdf_before_calling_llm(tmp_path):
     assert connector.calls == []
 
 
-@pytest.mark.parametrize("reply, key", [
-    ('{"status": "not_cv"}', "error.cv_not_a_cv"),
-    ("no json at all", "error.cv_not_a_cv"),
-])
+@pytest.mark.parametrize(
+    "reply, key",
+    [
+        ('{"status": "not_cv"}', "error.cv_not_a_cv"),
+        ("no json at all", "error.cv_not_a_cv"),
+    ],
+)
 def test_cv_analyzer_reply_errors(tmp_path, reply, key):
     analyzer, _ = _analyzer(reply, tmp_path)
     with pytest.raises(CvAnalysisError) as info:
@@ -643,3 +750,112 @@ def test_cv_matcher_failures(connector):
     with pytest.raises(CvMatchError) as info:
         CvMatcher(connector=connector).match(MATCH_PROFILE, Position(name="Dev"))
     assert info.value.message.key == "error.cv_match_failed"
+
+
+@pytest.mark.parametrize("score", [True, False, None, [], {}, "NaN", "Infinity", "-Infinity"])
+def test_evaluator_rejects_non_numeric_and_non_finite_scores(score):
+    connector = FakeConnector(json.dumps({"score": score, "explanation": "Looks good"}))
+
+    evaluation = AnswerEvaluator(connector).evaluate(QuestionText("Q", "A"), Position())
+
+    assert evaluation.score is None
+    assert not evaluation.is_evaluated
+    assert len(connector.calls) == AnswerEvaluator.ATTEMPTS
+
+
+@pytest.mark.parametrize("explanation", [None, "", " \n\t", 42, [], {}])
+def test_evaluator_requires_a_nonempty_text_explanation(explanation):
+    connector = FakeConnector(json.dumps({"score": 8, "explanation": explanation}))
+
+    evaluation = AnswerEvaluator(connector).evaluate(QuestionText("Q", "A"), Position())
+
+    assert evaluation.score is None
+    assert len(connector.calls) == AnswerEvaluator.ATTEMPTS
+
+
+def test_parallel_evaluation_preserves_order_and_excludes_failed_answers():
+    from threading import Event
+
+    second_finished = Event()
+    questions = [QuestionText("Slow", "first"), QuestionText("Fast", "second"), QuestionText("Unavailable", "third")]
+
+    class Connector:
+        def complete(self, system, user, temperature=1.0):
+            if "<<<ANSWER\nfirst\nANSWER>>>" in user:
+                assert second_finished.wait(timeout=5), "evaluations did not run concurrently"
+                return json.dumps({"score": 8, "explanation": "First result"})
+            if "<<<ANSWER\nsecond\nANSWER>>>" in user:
+                second_finished.set()
+                return json.dumps({"score": 0, "explanation": "Second result"})
+            raise ConnectionError("service unavailable")
+
+    result = AnswerEvaluator(Connector()).evaluate_all(questions, Position())
+
+    assert [item.question for item in result.evaluations] == questions
+    assert [item.score for item in result.evaluations] == [8, 0, None]
+    assert [item.comment for item in result.evaluations[:2]] == ["First result", "Second result"]
+    assert result.total == 8
+    assert result.max_total == 20
+    assert result.percent == 40
+
+
+@pytest.mark.parametrize(
+    "addresses",
+    [
+        ["93.184.216.34", "127.0.0.1"],
+        ["127.0.0.1", "93.184.216.34"],
+        ["2606:4700:4700::1111", "::1"],
+        ["2606:4700:4700::1111", "fd00::1"],
+    ],
+)
+def test_fetch_rejects_host_if_any_dns_address_is_private(serve, monkeypatch, addresses):
+    def resolve(*args, **kwargs):
+        return [
+            (socket.AF_INET6 if ":" in address else socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 0))
+            for address in addresses
+        ]
+
+    monkeypatch.setattr(fetcher_module.socket, "getaddrinfo", resolve)
+    serve(lambda request: pytest.fail("mixed public/private DNS must be blocked before sending"))
+
+    with pytest.raises(PageUnavailableError) as info:
+        WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
+
+    assert info.value.message.key == "error.private_host"
+
+
+@pytest.mark.parametrize("chunks", [[b"0123456789extra"], [b"012", b"3456789extra"]])
+def test_fetch_caps_download_when_chunk_crosses_limit(serve, monkeypatch, chunks):
+    monkeypatch.setattr(WebPageFetcher, "MAX_BYTES", 10)
+    consumed = []
+
+    def body():
+        for chunk in chunks + [b"must not be read"]:
+            consumed.append(chunk)
+            yield chunk
+
+    serve(lambda request: httpx.Response(200, headers={"content-type": "text/plain"}, content=body()))
+
+    page = WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
+
+    assert page.text == "0123456789"
+    assert consumed == chunks
+
+
+@pytest.mark.parametrize("score", [True, False, None, "NaN", "Infinity", "-Infinity", [], {}])
+def test_cv_matcher_rejects_invalid_scores(score):
+    connector = FakeConnector(json.dumps({"score": score}))
+
+    with pytest.raises(CvMatchError) as info:
+        CvMatcher(connector).match(MATCH_PROFILE, Position(name="Dev"))
+
+    assert info.value.message.key == "error.cv_match_failed"
+
+
+@pytest.mark.parametrize("raw, expected", [(0, 0), ("82", 82), (6.6, 7), (-3, 0), (140, 100)])
+def test_cv_matcher_rounds_and_clamps_scores(raw, expected):
+    connector = FakeConnector(json.dumps({"score": raw}))
+
+    match = CvMatcher(connector).match(MATCH_PROFILE, Position(name="Dev"))
+
+    assert match.score == expected

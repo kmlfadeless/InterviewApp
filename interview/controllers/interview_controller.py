@@ -1,16 +1,17 @@
+from collections.abc import MutableMapping
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, MutableMapping, Optional, Union
+from typing import Any, Optional, Union
 
 from interview.errors import CvAnalysisError, CvMatchError, PositionDetectionError
 from interview.i18n import Message, translate
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.cv_match import CvMatch
+from interview.models.evaluation import InterviewResult
 from interview.models.interview_settings import AnswerLength, InterviewSettings
 from interview.models.interviewer import Interviewer
 from interview.models.language import Language
 from interview.models.position import Position
-from interview.models.evaluation import InterviewResult
 from interview.services.cv_analyzer import CvAnalyzer
 from interview.services.cv_matcher import CvMatcher
 from interview.services.evaluator import AnswerEvaluator
@@ -244,14 +245,24 @@ class InterviewController:
 
     # ---------- settings ----------
 
-    def update_settings(self, cv_questions: int, hard_questions: int, code_review_questions: int, soft_questions: int,
-                        answer_length: AnswerLength) -> None:
+    def update_settings(
+        self,
+        cv_questions: int,
+        hard_questions: int,
+        code_review_questions: int,
+        soft_questions: int,
+        answer_length: AnswerLength,
+    ) -> None:
         """The start-page sliders (start page only). Counts are clamped to 0..`InterviewSettings.MAX_PER_CATEGORY`, and
         code-review questions to the hard-skill questions they are part of (fewer hard skills lower them too)."""
         if self.state.stage == Stage.START:
             self.state.settings = InterviewSettings(
-                cv_questions=cv_questions, hard_questions=hard_questions, code_review_questions=code_review_questions,
-                soft_questions=soft_questions, answer_length=answer_length)
+                cv_questions=cv_questions,
+                hard_questions=hard_questions,
+                code_review_questions=code_review_questions,
+                soft_questions=soft_questions,
+                answer_length=answer_length,
+            )
 
     # ---------- start ----------
 
@@ -282,8 +293,12 @@ class InterviewController:
         """Generate the questions (slow LLM call), then go to the first question or back to start.
         The questions about the CV (if any) come first, then hard-skill and soft-skill ones."""
         try:
-            questions = self.generator.generate(self.state.position, self.state.language,
-                                                profile=self.state.candidate_profile, settings=self.state.settings)
+            questions = self.generator.generate(
+                self.state.position,
+                self.state.language,
+                profile=self.state.candidate_profile,
+                settings=self.state.settings,
+            )
         except Exception as exc:  # noqa: BLE001 — any API problem is reported on the start page
             self.state.error = Message("start.load_failed", {"detail": str(exc)})
             self.state.stage = Stage.START
@@ -323,9 +338,13 @@ class InterviewController:
         """Slow: one LLM call per answer (in parallel), then show the results.
         Answers that can't be evaluated are marked as such by the evaluator, so this never fails."""
         state = self.state
-        state.result = self.evaluator.evaluate_all(state.interviewer.questions, state.position, state.language,
-                                                   profile=state.candidate_profile,
-                                                   answer_length=state.settings.answer_length)
+        state.result = self.evaluator.evaluate_all(
+            state.interviewer.questions,
+            state.position,
+            state.language,
+            profile=state.candidate_profile,
+            answer_length=state.settings.answer_length,
+        )
         state.stage = Stage.RESULTS
 
     # ---------- restart ----------

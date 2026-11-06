@@ -3,7 +3,7 @@ import json
 import socket
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
-from typing import Any, List
+from typing import Any
 
 import httpx
 
@@ -18,7 +18,7 @@ class WebPage:
     url: str
     title: str = ""
     text: str = ""
-    job_posting_titles: List[str] = field(default_factory=list)  # from schema.org JobPosting JSON-LD
+    job_posting_titles: list[str] = field(default_factory=list)  # from schema.org JobPosting JSON-LD
 
 
 class _PageParser(HTMLParser):
@@ -28,14 +28,14 @@ class _PageParser(HTMLParser):
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.title_parts: List[str] = []
-        self.text_parts: List[str] = []
-        self.json_ld: List[str] = []
+        self.title_parts: list[str] = []
+        self.text_parts: list[str] = []
+        self.json_ld: list[str] = []
         self._skip_depth = 0
         self._in_title = False
         self._in_json_ld = False
 
-    def handle_starttag(self, tag: str, attrs: List[Any]) -> None:
+    def handle_starttag(self, tag: str, attrs: list[Any]) -> None:
         if tag == "title":
             self._in_title = True
         elif tag == "script" and dict(attrs).get("type", "").lower() == "application/ld+json":
@@ -60,8 +60,8 @@ class _PageParser(HTMLParser):
             self.text_parts.append(data.strip())
 
 
-def _job_posting_titles(blocks: List[str]) -> List[str]:
-    titles: List[str] = []
+def _job_posting_titles(blocks: list[str]) -> list[str]:
+    titles: list[str] = []
 
     def walk(node: Any) -> None:
         if isinstance(node, list):
@@ -93,19 +93,22 @@ class WebPageFetcher:
     HEADERS = {
         # Many career sites reject unknown clients, so present a regular browser.
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-                      "(KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+        "(KHTML, like Gecko) Chrome/130.0 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
         "Accept-Language": "en;q=0.9",
     }
 
     def fetch(self, url: JobUrl) -> WebPage:
         try:
-            with httpx.Client(
-                headers=self.HEADERS,
-                timeout=self.TIMEOUT_SECONDS,
-                follow_redirects=True,
-                event_hooks={"request": [self._reject_private_host]},  # also runs for every redirect
-            ) as client, client.stream("GET", str(url)) as response:
+            with (
+                httpx.Client(
+                    headers=self.HEADERS,
+                    timeout=self.TIMEOUT_SECONDS,
+                    follow_redirects=True,
+                    event_hooks={"request": [self._reject_private_host]},  # also runs for every redirect
+                ) as client,
+                client.stream("GET", str(url)) as response,
+            ):
                 if response.status_code == 404:
                     raise PageUnavailableError("error.page_not_found")
                 if response.status_code >= 400:
@@ -130,8 +133,9 @@ class WebPageFetcher:
     def _read_limited(self, response: httpx.Response) -> bytes:
         chunks, size = [], 0
         for chunk in response.iter_bytes():
-            chunks.append(chunk)
-            size += len(chunk)
+            remaining = self.MAX_BYTES - size
+            chunks.append(chunk[:remaining])
+            size += len(chunks[-1])
             if size >= self.MAX_BYTES:
                 break
         return b"".join(chunks)

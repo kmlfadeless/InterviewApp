@@ -22,6 +22,7 @@ def _placeholders(template: str) -> set:
 
 # ---------- translate() ----------
 
+
 def test_translate_with_language_and_code():
     assert translate(Language.GERMAN, "question.next") == _load("de")["question.next"]
     assert translate("de", "question.next") == _load("de")["question.next"]
@@ -55,6 +56,7 @@ def test_error_carries_translatable_message():
 
 # ---------- locale files ----------
 
+
 @pytest.mark.parametrize("lang", list(Language))
 def test_every_language_has_a_locale_file(lang):
     assert (LOCALES_DIR / f"{lang.code}.json").exists()
@@ -73,7 +75,7 @@ def test_every_locale_key_used_in_code_exists():
     """String literals that look like locale keys in the code must be present in en.json."""
     en = _load("en")
     prefixes = {key.split(".")[0] for key in en}
-    pattern = re.compile(r"""["']((?:%s)\.[a-z_.]+)["']""" % "|".join(sorted(prefixes)))
+    pattern = re.compile(r"""["']((?:{})\.[a-z_.]+)["']""".format("|".join(sorted(prefixes))))
     used = set()
     for path in (PROJECT_ROOT / "interview").rglob("*.py"):
         used |= set(pattern.findall(path.read_text(encoding="utf-8")))

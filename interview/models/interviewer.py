@@ -1,12 +1,10 @@
-from typing import List
-
 from interview.models.question import QuestionAbstract
 
 
 class Interviewer:
     """Holds the questions of one interview and manages moving between them."""
 
-    def __init__(self, questions: List[QuestionAbstract]):
+    def __init__(self, questions: list[QuestionAbstract]):
         if not questions:
             raise ValueError("An interview needs at least one question.")
         self.questions = questions

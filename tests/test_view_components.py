@@ -9,35 +9,71 @@ from interview.models import Evaluation, Language, Mistake, QuestionText
 from interview.views.components.evaluation_box import render_evaluation_box, score_hue
 from interview.views.components.language_switcher import FLAG_SVGS
 from interview.views.components.score_card import (
-    DEFAULT_MAX_SCORE as MAX_SCORE, SCORE_BANDS, UNAVAILABLE_BAND, arc_offset, classify, normalize_score,
+    DEFAULT_MAX_SCORE as MAX_SCORE,
+)
+from interview.views.components.score_card import (
+    SCORE_BANDS,
+    UNAVAILABLE_BAND,
+    arc_offset,
+    classify,
+    normalize_score,
     render_score_card,
 )
 from interview.views.components.styles import loading_overlay
 
 
-@pytest.mark.parametrize("raw, expected", [
-    (None, None), (True, None), ("abc", None), (float("nan"), None), ([1], None),
-    (0, 0), (55, 55), ("72", 72), (49.5, 50), (120, 100), (-5, 0),
-])
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        (None, None),
+        (True, None),
+        ("abc", None),
+        (float("nan"), None),
+        ([1], None),
+        (0, 0),
+        (55, 55),
+        ("72", 72),
+        (49.5, 50),
+        (120, 100),
+        (-5, 0),
+    ],
+)
 def test_normalize_score(raw, expected):
     assert normalize_score(raw) == expected
 
 
-@pytest.mark.parametrize("score, label", [
-    (100, "score.band.excellent"), (90, "score.band.excellent"), (89, "score.band.strong"),
-    (75, "score.band.strong"), (60, "score.band.good"), (40, "score.band.moderate"),
-    (20, "score.band.weak"), (19, "score.band.failed"), (0, "score.band.failed"),
-    (None, "score.band.unavailable"),
-])
+@pytest.mark.parametrize(
+    "score, label",
+    [
+        (100, "score.band.excellent"),
+        (90, "score.band.excellent"),
+        (89, "score.band.strong"),
+        (75, "score.band.strong"),
+        (60, "score.band.good"),
+        (40, "score.band.moderate"),
+        (20, "score.band.weak"),
+        (19, "score.band.failed"),
+        (0, "score.band.failed"),
+        (None, "score.band.unavailable"),
+    ],
+)
 def test_classify(score, label):
     assert classify(score).label == label
 
 
-@pytest.mark.parametrize("score, max_score, label", [
-    (108, 120, "score.band.excellent"), (107, 120, "score.band.strong"), (90, 120, "score.band.strong"),
-    (72, 120, "score.band.good"), (71, 120, "score.band.moderate"), (23, 120, "score.band.failed"),
-    (9, 10, "score.band.excellent"), (5, 0, "score.band.unavailable"),
-])
+@pytest.mark.parametrize(
+    "score, max_score, label",
+    [
+        (108, 120, "score.band.excellent"),
+        (107, 120, "score.band.strong"),
+        (90, 120, "score.band.strong"),
+        (72, 120, "score.band.good"),
+        (71, 120, "score.band.moderate"),
+        (23, 120, "score.band.failed"),
+        (9, 10, "score.band.excellent"),
+        (5, 0, "score.band.unavailable"),
+    ],
+)
 def test_classify_scales_with_maximum(score, max_score, label):
     assert classify(score, max_score).label == label
 
@@ -108,6 +144,7 @@ def test_russian_flag_is_white_blue_white():
 
 # ---------- evaluation box ----------
 
+
 def _t(key, **params):
     return translate("en", key, **params)
 
@@ -118,8 +155,13 @@ def test_score_hue_runs_red_yellow_green():
 
 
 def test_evaluation_box_shows_score_mistakes_and_expected_answer_escaped():
-    ev = Evaluation(QuestionText("Q"), 3, "<b>Too short</b>", mistakes=[Mistake("x < y", "y > x")],
-                    expected_answer="Mention <script>")
+    ev = Evaluation(
+        QuestionText("Q"),
+        3,
+        "<b>Too short</b>",
+        mistakes=[Mistake("x < y", "y > x")],
+        expected_answer="Mention <script>",
+    )
     html = render_evaluation_box(ev, _t)
     assert "3/10" in html and "hsl(36,85%,94%)" in html
     assert "&lt;b&gt;Too short" in html and "<b>Too" not in html
@@ -136,7 +178,10 @@ def test_evaluation_box_minimal_and_unevaluated():
 
 def test_escape_markdown_can_keep_inline_code():
     from interview.views.components import escape_markdown
+
     assert escape_markdown("a_b `x_y`") == "a\\_b \\`x\\_y\\`"
-    assert escape_markdown("**a_b** uses `__len__` and `x*y`", keep_code=True) == \
-        "\\*\\*a\\_b\\*\\* uses `__len__` and `x*y`"
+    assert (
+        escape_markdown("**a_b** uses `__len__` and `x*y`", keep_code=True)
+        == "\\*\\*a\\_b\\*\\* uses `__len__` and `x*y`"
+    )
     assert escape_markdown("unclosed `tick_", keep_code=True) == "unclosed \\`tick\\_"

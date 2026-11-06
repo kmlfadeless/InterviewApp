@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from interview.errors import (
     AmbiguousPositionError,
@@ -78,11 +78,11 @@ class PositionDetector:
         )
 
     @classmethod
-    def _clean_list(cls, value: Any, max_length: int = 0) -> List[str]:
+    def _clean_list(cls, value: Any, max_length: int = 0) -> list[str]:
         """Up to MAX_LIST_ITEMS unique, non-empty strings; the page is third-party, so cap everything."""
         return clean_list(value, cls.MAX_LIST_ITEMS, max_length or cls.MAX_ITEM_LENGTH)
 
-    def _title_from(self, data: Dict[str, Any]) -> str:
+    def _title_from(self, data: dict[str, Any]) -> str:
         status = str(data.get("status", "")).lower()
         title = " ".join(str(data.get("title") or "").split())
 

@@ -6,10 +6,11 @@ the view translates it with the current app language, so it follows a later lang
 """
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
-from typing import Any, Dict, Mapping, Union
+from typing import Any, Union
 
 LOCALES_DIR = Path(__file__).resolve().parents[1] / "locales"
 FALLBACK_CODE = "en"
@@ -28,8 +29,8 @@ class _KeepMissing(dict):
         return "{" + name + "}"
 
 
-@lru_cache(maxsize=None)
-def _strings(code: str) -> Dict[str, str]:
+@cache
+def _strings(code: str) -> dict[str, str]:
     path = LOCALES_DIR / f"{code}.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 

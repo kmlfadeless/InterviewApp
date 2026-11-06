@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Optional
 
 from interview.models.question import QuestionAbstract
 
@@ -21,7 +21,7 @@ class Evaluation:
     question: QuestionAbstract
     score: Optional[int]  # 0 (very bad) .. 10 (excellent); None: the answer could not be evaluated
     comment: str  # explanation of the score
-    mistakes: List[Mistake] = field(default_factory=list)
+    mistakes: list[Mistake] = field(default_factory=list)
     expected_answer: Optional[str] = None  # what a proper answer would contain, for weak/incomplete answers
 
     @property
@@ -31,10 +31,10 @@ class Evaluation:
 
 @dataclass
 class InterviewResult:
-    evaluations: List[Evaluation]
+    evaluations: list[Evaluation]
 
     @property
-    def evaluated(self) -> List[Evaluation]:
+    def evaluated(self) -> list[Evaluation]:
         return [e for e in self.evaluations if e.is_evaluated]
 
     @property

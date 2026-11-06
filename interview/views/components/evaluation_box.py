@@ -78,7 +78,9 @@ def render_evaluation_box(evaluation: Evaluation, translate: Translate) -> str:
             )
         parts.append("</ul>")
     if evaluation.expected_answer:
-        parts.append(f'<div class="ev-section">{_text(t("evaluation.expected"))}</div>'
-                     f'<p class="ev-text">{_text(evaluation.expected_answer)}</p>')
+        parts.append(
+            f'<div class="ev-section">{_text(t("evaluation.expected"))}</div>'
+            f'<p class="ev-text">{_text(evaluation.expected_answer)}</p>'
+        )
     parts.append("</div>")
     return "".join(parts)

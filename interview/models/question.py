@@ -1,7 +1,8 @@
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, List, Optional, Sequence
+from typing import Any, Optional
 
 from interview.i18n import Message
 
@@ -31,13 +32,18 @@ class QuestionAbstract(ABC):
     the code) — never shown to the candidate, only given to the evaluator.
     """
 
-    def __init__(self, text: str, category: QuestionCategory = QuestionCategory.HARD,
-                 snippet: Optional[CodeSnippet] = None, reference: Sequence[str] = ()):
+    def __init__(
+        self,
+        text: str,
+        category: QuestionCategory = QuestionCategory.HARD,
+        snippet: Optional[CodeSnippet] = None,
+        reference: Sequence[str] = (),
+    ):
         self.text = text.strip()
         self.answer: Any = None
         self.category = QuestionCategory(category)
         self.snippet = snippet
-        self.reference: List[str] = list(reference)
+        self.reference: list[str] = list(reference)
 
     @property
     def about_cv(self) -> bool:
@@ -77,8 +83,14 @@ class QuestionText(QuestionAbstract):
 
     answer_type = "text"
 
-    def __init__(self, text: str, answer: str = "", category: QuestionCategory = QuestionCategory.HARD,
-                 snippet: Optional[CodeSnippet] = None, reference: Sequence[str] = ()):
+    def __init__(
+        self,
+        text: str,
+        answer: str = "",
+        category: QuestionCategory = QuestionCategory.HARD,
+        snippet: Optional[CodeSnippet] = None,
+        reference: Sequence[str] = (),
+    ):
         super().__init__(text, category=category, snippet=snippet, reference=reference)
         self.answer = answer
 
@@ -106,9 +118,16 @@ class QuestionChoice(QuestionAbstract):
     MIN_OPTIONS = 2
     MAX_OPTIONS = 6
 
-    def __init__(self, text: str, options: Sequence[str], correct: Sequence[int], multiple: bool = False,
-                 explanation: Optional[str] = None, category: QuestionCategory = QuestionCategory.HARD,
-                 snippet: Optional[CodeSnippet] = None):
+    def __init__(
+        self,
+        text: str,
+        options: Sequence[str],
+        correct: Sequence[int],
+        multiple: bool = False,
+        explanation: Optional[str] = None,
+        category: QuestionCategory = QuestionCategory.HARD,
+        snippet: Optional[CodeSnippet] = None,
+    ):
         super().__init__(text, category=category, snippet=snippet)
         self.options = [str(option).strip() for option in options]
         self.correct = sorted(set(correct))
@@ -120,7 +139,7 @@ class QuestionChoice(QuestionAbstract):
             raise ValueError("The correct options must be valid option indices.")
         if not self.multiple and len(self.correct) != 1:
             raise ValueError("A single-choice question has exactly one correct option.")
-        self.answer: List[int] = []
+        self.answer: list[int] = []
 
     def validate(self, answer: Any) -> Optional[Message]:
         chosen = self.normalize(answer)
@@ -128,19 +147,20 @@ class QuestionChoice(QuestionAbstract):
             return Message("question.no_option")
         return None
 
-    def normalize(self, answer: Any) -> List[int]:
+    def normalize(self, answer: Any) -> list[int]:
         """Valid option indices, sorted and without duplicates; anything else is dropped."""
         if answer is None:
             return []
         values = answer if isinstance(answer, (list, tuple, set)) else [answer]
-        return sorted({v for v in values
-                       if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < len(self.options)})
+        return sorted(
+            {v for v in values if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < len(self.options)}
+        )
 
     def answer_as_text(self) -> str:
         return "\n".join(self.options[i] for i in self.answer or [])
 
     @property
-    def correct_options(self) -> List[str]:
+    def correct_options(self) -> list[str]:
         return [self.options[i] for i in self.correct]
 
     def score(self, max_score: int) -> int:
