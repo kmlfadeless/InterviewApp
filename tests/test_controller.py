@@ -1,11 +1,11 @@
 import pytest
 
 from interview.controllers import AppState, InterviewController, Stage
-from interview.errors import CvAnalysisError, PageUnavailableError
+from interview.errors import CvAnalysisError, CvMatchError, PageUnavailableError
 from interview.i18n import Message
 from interview.models import Language, Position
 
-from tests.conftest import FakeCvAnalyzer, FakeDetector, FakeEvaluator, FakeGenerator
+from tests.conftest import FakeCvAnalyzer, FakeCvMatcher, FakeDetector, FakeEvaluator, FakeGenerator
 
 
 @pytest.fixture
@@ -29,9 +29,14 @@ def evaluator():
 
 
 @pytest.fixture
-def controller(generator, detector, cv_analyzer, evaluator):
+def cv_matcher():
+    return FakeCvMatcher()
+
+
+@pytest.fixture
+def controller(generator, detector, cv_analyzer, evaluator, cv_matcher):
     return InterviewController({}, generator=generator, detector=detector, cv_analyzer=cv_analyzer,
-                               evaluator=evaluator)
+                               evaluator=evaluator, cv_matcher=cv_matcher)
 
 
 def _start_interview(controller, name="Python Developer"):
@@ -343,3 +348,62 @@ def test_restart_drops_cv(controller):
     _upload_cv(controller)
     controller.restart()
     assert controller.state.candidate_profile is None and controller.state.cv_data is None
+
+
+# ---------- CV match ----------
+
+def _with_cv(controller):
+    controller.submit_cv("cv.pdf", b"%PDF")
+    controller.analyze_cv()
+
+
+def test_no_cv_match_without_cv_or_title(controller, cv_matcher):
+    assert not controller.needs_cv_match("Python Developer")  # no CV
+    _with_cv(controller)
+    assert controller.match_target("  ") is None
+    assert not controller.needs_cv_match("")
+    controller.match_cv("")
+    assert cv_matcher.calls == [] and controller.current_cv_match("") is None
+
+
+def test_typed_title_gives_approximate_match_once(controller, cv_matcher):
+    _with_cv(controller)
+    assert controller.needs_cv_match("Python Developer")
+    controller.match_cv("Python Developer")
+    match = controller.current_cv_match("Python Developer")
+    assert match.score == 70 and match.approximate
+    assert not controller.needs_cv_match("Python Developer")  # cached for the same title
+    assert controller.current_cv_match("Java Developer") is None  # stale for another title
+    assert controller.needs_cv_match("Java Developer")
+    profile, position, language = cv_matcher.calls[0]
+    assert profile is controller.state.candidate_profile and position.name == "Python Developer"
+
+
+def test_detected_position_gives_precise_match(controller, detector):
+    detector.position = Position(name="Backend Developer", tech_stack=["Python"])
+    controller.submit_job_url("https://example.com/job")
+    controller.detect_position()
+    _with_cv(controller)
+    controller.match_cv("ignored typed title")
+    match = controller.current_cv_match("")
+    assert match and not match.approximate
+
+
+def test_cv_match_is_reset_by_new_cv_and_language(controller, cv_matcher):
+    _with_cv(controller)
+    controller.match_cv("Dev")
+    controller.set_language(Language.GERMAN)  # re-analyses the CV
+    assert controller.state.cv_match is None and controller.state.cv_pending
+    controller.analyze_cv()
+    assert controller.needs_cv_match("Dev")
+    controller.clear_cv()
+    assert controller.state.cv_match_for is None and not controller.needs_cv_match("Dev")
+
+
+def test_cv_match_error_is_remembered(controller, cv_matcher):
+    cv_matcher.error = CvMatchError("error.cv_match_failed", detail="down")
+    _with_cv(controller)
+    controller.match_cv("Dev")
+    assert controller.current_cv_match("Dev") is None
+    assert controller.current_cv_match_error("Dev") == Message("error.cv_match_failed", {"detail": "down"})
+    assert not controller.needs_cv_match("Dev")  # not retried on every rerun

@@ -24,6 +24,11 @@
   "start.cv_tech": "Tech stack",
   "start.cv_analyzing_title": "Reading your CV",
   "start.cv_analyzing_message": "Analysing your skills and experience…",
+  "start.cv_match_title": "How well your CV matches the position",
+  "start.cv_match_approximate": "Very approximate: only the job title is known, so the typical requirements for it were assumed. Paste a link to the job posting for a precise estimate.",
+  "start.cv_match_no_position": "Enter a job title or a link to the job posting to see how well your CV matches it.",
+  "start.cv_matching_title": "Comparing your CV with the position",
+  "start.cv_matching_message": "Estimating how well your experience matches…",
 
   "dialog.no_position_title": "No position entered",
   "dialog.no_position_text": "You didn't enter a position, so the interview questions will be **general** rather than tailored to a specific role.",
@@ -93,5 +98,6 @@
   "error.cv_encrypted": "The PDF is password-protected. Please upload an unprotected copy.",
   "error.cv_no_text": "No text was found in the PDF — it may be a scanned image. Please upload a PDF with selectable text.",
   "error.cv_not_a_cv": "This document doesn't look like a CV. Please upload your CV.",
-  "error.cv_analysis_failed": "Could not analyse the CV right now ({detail}). Please try again."
+  "error.cv_analysis_failed": "Could not analyse the CV right now ({detail}). Please try again.",
+  "error.cv_match_failed": "Could not compare your CV with the position right now ({detail})."
 }

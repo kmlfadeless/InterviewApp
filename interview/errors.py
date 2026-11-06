@@ -38,3 +38,11 @@ class CvAnalysisError(Exception):
     def __init__(self, key: str, **params: Any):
         super().__init__(key)
         self.message = Message(key, params)
+
+
+class CvMatchError(Exception):
+    """The CV could not be matched against the position. Carries a translatable `message`."""
+
+    def __init__(self, key: str, **params: Any):
+        super().__init__(key)
+        self.message = Message(key, params)

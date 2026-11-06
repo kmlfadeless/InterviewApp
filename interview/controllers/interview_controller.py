@@ -2,15 +2,17 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, MutableMapping, Optional, Union
 
-from interview.errors import CvAnalysisError, PositionDetectionError
+from interview.errors import CvAnalysisError, CvMatchError, PositionDetectionError
 from interview.i18n import Message, translate
 from interview.models.candidate_profile import CandidateProfile
+from interview.models.cv_match import CvMatch
 from interview.models.interviewer import Interviewer
 from interview.models.language import Language
 from interview.models.position import Position
 from interview.models.evaluation import InterviewResult
 from interview.models.question import QuestionText
 from interview.services.cv_analyzer import CvAnalyzer
+from interview.services.cv_matcher import CvMatcher
 from interview.services.evaluator import AnswerEvaluator
 from interview.services.position_detector import PositionDetector
 from interview.services.question_generator import QuestionGenerator
@@ -46,6 +48,10 @@ class AppState:
     candidate_profile: Optional[CandidateProfile] = None  # set => the CV was analysed successfully
     cv_error: Optional[Message] = None
     cv_pending: bool = False  # a CV was uploaded; the view runs `analyze_cv()` next
+    # How well the CV matches the position (start page); computed for `cv_match_for`
+    cv_match: Optional[CvMatch] = None
+    cv_match_error: Optional[Message] = None
+    cv_match_for: Optional[str] = None  # key of the position + language the match (or its error) is for
 
     @property
     def detected_title(self) -> Optional[str]:
@@ -68,12 +74,14 @@ class InterviewController:
         evaluator: Optional[AnswerEvaluator] = None,
         detector: Optional[PositionDetector] = None,
         cv_analyzer: Optional[CvAnalyzer] = None,
+        cv_matcher: Optional[CvMatcher] = None,
     ):
         self._store = store
         self.generator = generator or QuestionGenerator()
         self.evaluator = evaluator or AnswerEvaluator()
         self.detector = detector or PositionDetector()
         self.cv_analyzer = cv_analyzer or CvAnalyzer()
+        self.cv_matcher = cv_matcher or CvMatcher()
         if self.STATE_KEY not in store:
             store[self.STATE_KEY] = AppState()
 
@@ -145,6 +153,7 @@ class InterviewController:
         self.state.candidate_profile = None
         self.state.cv_error = None
         self.state.cv_pending = True
+        self._reset_cv_match()
 
     def analyze_cv(self) -> None:
         """Slow: reads the PDF and asks the LLM for the candidate profile, in the app language."""
@@ -160,6 +169,55 @@ class InterviewController:
         self.state.candidate_profile = None
         self.state.cv_error = None
         self.state.cv_pending = False
+        self._reset_cv_match()
+
+    # ---------- CV match with the position ----------
+
+    def match_target(self, position_name: str) -> Optional[Position]:
+        """The position the CV is compared to: the one detected from the link (precise), else the typed title
+        (approximate), else None — with no title at all there is nothing to compare to."""
+        if self.state.detected_position:
+            return self.state.detected_position
+        position = Position(name=position_name or "")
+        return None if position.is_general else position
+
+    def _match_key(self, position: Position) -> str:
+        return f"{self.state.language.code}|{position.describe()}"
+
+    def needs_cv_match(self, position_name: str) -> bool:
+        """True when a CV is analysed and there is a position it hasn't been matched against yet."""
+        target = self.match_target(position_name)
+        return bool(self.state.candidate_profile and target and self.state.cv_match_for != self._match_key(target))
+
+    def match_cv(self, position_name: str) -> None:
+        """Slow: one LLM call. A failure is remembered for the same position too, so it isn't retried on every rerun."""
+        target = self.match_target(position_name)
+        if not (self.state.candidate_profile and target):
+            return
+        self._reset_cv_match()
+        self.state.cv_match_for = self._match_key(target)
+        try:
+            self.state.cv_match = self.cv_matcher.match(self.state.candidate_profile, target, self.state.language)
+        except CvMatchError as exc:
+            self.state.cv_match_error = exc.message
+
+    def current_cv_match(self, position_name: str) -> Optional[CvMatch]:
+        """The match for the current CV and position, or None (no CV/position, or not computed for it yet)."""
+        target = self.match_target(position_name)
+        if target and self.state.cv_match_for == self._match_key(target):
+            return self.state.cv_match
+        return None
+
+    def current_cv_match_error(self, position_name: str) -> Optional[Message]:
+        target = self.match_target(position_name)
+        if target and self.state.cv_match_for == self._match_key(target):
+            return self.state.cv_match_error
+        return None
+
+    def _reset_cv_match(self) -> None:
+        self.state.cv_match = None
+        self.state.cv_match_error = None
+        self.state.cv_match_for = None
 
     # ---------- language ----------
 

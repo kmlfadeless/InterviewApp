@@ -6,12 +6,12 @@ import httpx
 import pytest
 
 from interview.errors import (
-    AmbiguousPositionError, CvAnalysisError, InvalidJobUrlError, PageUnavailableError, PositionDetectionError, PositionNotFoundError,
+    AmbiguousPositionError, CvAnalysisError, CvMatchError, InvalidJobUrlError, PageUnavailableError, PositionDetectionError, PositionNotFoundError,
 )
 from interview.i18n import Message, translate
 from interview.models import CandidateProfile, JobUrl, Language, Mistake, Position, QuestionText, Skill
 from interview.services import (
-    AnswerEvaluator, CvAnalyzer, OpenRouterConnector, PositionDetector, QuestionGenerator, WebPage, WebPageFetcher,
+    AnswerEvaluator, CvAnalyzer, CvMatcher, OpenRouterConnector, PositionDetector, QuestionGenerator, WebPage, WebPageFetcher,
 )
 from interview.services import pdf_text
 from interview.services import web_page_fetcher as fetcher_module
@@ -527,3 +527,40 @@ def test_cv_analyzer_wraps_llm_errors(tmp_path):
     with pytest.raises(CvAnalysisError) as info:
         analyzer.analyze(make_pdf("Some text"))
     assert info.value.message == Message("error.cv_analysis_failed", {"detail": "timeout"})
+
+
+# ---------- CvMatcher ----------
+
+MATCH_PROFILE = CandidateProfile(language=Language.ENGLISH, skills=[Skill("Python", "Expert")],
+                                 questions=["CV question?"])
+
+
+def test_cv_matcher_precise_with_posting_details():
+    connector = FakeConnector(reply=json.dumps({"score": 82, "summary": "Strong Python, no Kubernetes."}))
+    position = Position(name="Backend Dev", tech_stack=["Python", "Kubernetes"])
+    match = CvMatcher(connector=connector).match(MATCH_PROFILE, position, Language.GERMAN)
+    assert match.score == 82 and not match.approximate and match.language is Language.GERMAN
+    assert match.summary == "Strong Python, no Kubernetes."
+    call = connector.calls[0]
+    assert "German" in call["system"] and call["temperature"] == 0
+    assert "Kubernetes" in call["user"] and "Python: Expert" in call["user"]
+    assert "CV question?" not in call["user"] and "infer" not in call["user"]
+
+
+def test_cv_matcher_approximate_with_title_only():
+    connector = FakeConnector(reply=json.dumps({"score": 140}))
+    match = CvMatcher(connector=connector).match(MATCH_PROFILE, Position(name="Backend Dev"))
+    assert match.approximate and match.score == 100 and match.summary is None
+    assert "infer" in connector.calls[0]["user"]
+
+
+def test_cv_matcher_refuses_general_interview():
+    with pytest.raises(ValueError):
+        CvMatcher(connector=FakeConnector()).match(MATCH_PROFILE, Position())
+
+
+@pytest.mark.parametrize("connector", [FakeConnector(reply="no json"), FakeConnector(error=RuntimeError("down"))])
+def test_cv_matcher_failures(connector):
+    with pytest.raises(CvMatchError) as info:
+        CvMatcher(connector=connector).match(MATCH_PROFILE, Position(name="Dev"))
+    assert info.value.message.key == "error.cv_match_failed"

@@ -119,9 +119,10 @@ html, body {{ margin: 0; padding: 0; background: transparent; }}
 """
 
 
-def render_score_card(score: Any, max_score: int = DEFAULT_MAX_SCORE, translate: Translate = _english) -> str:
+def render_score_card(score: Any, max_score: int = DEFAULT_MAX_SCORE, translate: Translate = _english,
+                      aria_label: Optional[str] = None) -> str:
     """Standalone HTML document for the card. `score` is 0..max_score; None/invalid (or max_score <= 0)
-    shows 'unavailable'."""
+    shows 'unavailable'. `aria_label` names the meter for screen readers (default: "Overall score")."""
     t = translate
     max_score = max(int(max_score), 0)
     value = normalize_score(score, max_score) if max_score else None
@@ -151,7 +152,7 @@ def render_score_card(score: Any, max_score: int = DEFAULT_MAX_SCORE, translate:
         )
 
     meter_attrs = (
-        f'role="meter" aria-label="{html.escape(t("score.aria_label"))}" aria-valuetext="{html.escape(aria_value)}" '
+        f'role="meter" aria-label="{html.escape(aria_label or t("score.aria_label"))}" aria-valuetext="{html.escape(aria_value)}" '
         f'aria-valuemin="0" aria-valuemax="{max_score}"'
     )
     if value is not None:
@@ -190,6 +191,6 @@ def render_score_card(score: Any, max_score: int = DEFAULT_MAX_SCORE, translate:
 
 
 def score_card(score: Any, max_score: int = DEFAULT_MAX_SCORE, height: int = COMPONENT_HEIGHT,
-               translate: Translate = _english) -> None:
+               translate: Translate = _english, aria_label: Optional[str] = None) -> None:
     """Render the score card in the current Streamlit container."""
-    components.html(render_score_card(score, max_score, translate), height=height)
+    components.html(render_score_card(score, max_score, translate, aria_label), height=height)

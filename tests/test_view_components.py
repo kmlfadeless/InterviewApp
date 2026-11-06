@@ -71,6 +71,11 @@ def test_score_card_with_real_maximum():
     assert normalize_score(130, 120) == 120
 
 
+def test_score_card_custom_aria_label():
+    assert 'aria-label="CV match"' in render_score_card(70, aria_label="CV match")
+    assert 'aria-label="Overall score"' in render_score_card(70)
+
+
 def test_score_card_unavailable_and_zero_have_no_arc():
     unavailable = render_score_card(None)
     assert "aria-valuenow" not in unavailable

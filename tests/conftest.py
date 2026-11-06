@@ -4,7 +4,8 @@ from typing import List, Optional
 
 import pytest
 
-from interview.models import CandidateProfile, Evaluation, InterviewResult, Language, Position, QuestionText, Skill
+from interview.errors import CvMatchError
+from interview.models import CandidateProfile, CvMatch, Evaluation, InterviewResult, Language, Position, QuestionText, Skill
 
 
 class FakeConnector:
@@ -49,6 +50,22 @@ class FakeEvaluator:
                      profile: Optional[CandidateProfile] = None) -> InterviewResult:
         self.calls.append((list(questions), position, language, profile))
         return InterviewResult([Evaluation(q, self.score, f"Comment in {Language(language).value}") for q in questions])
+
+
+class FakeCvMatcher:
+    """Stands in for `CvMatcher`: returns `score` (approximate unless the position has posting details) or raises."""
+
+    def __init__(self, score: int = 70, error: Optional[CvMatchError] = None):
+        self.score = score
+        self.error = error
+        self.calls: List[tuple] = []
+
+    def match(self, profile: CandidateProfile, position: Position, language: Language = Language.default()) -> CvMatch:
+        self.calls.append((profile, position, language))
+        if self.error:
+            raise self.error
+        return CvMatch(score=self.score, approximate=not position.has_details, language=Language(language),
+                       summary=f"Summary in {Language(language).value}")
 
 
 class FakeDetector:

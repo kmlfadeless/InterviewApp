@@ -3,7 +3,8 @@ import re
 import streamlit as st
 
 from interview.controllers import InterviewController
-from interview.views.components import language_switcher, loading_overlay
+from interview.models import CvMatch
+from interview.views.components import language_switcher, loading_overlay, score_card
 
 
 def _confirm_general_interview(controller: InterviewController) -> None:
@@ -109,11 +110,37 @@ def _cv_field(controller: InterviewController) -> None:
         st.error(t(state.cv_error), icon=":material/description:")
 
 
+def _cv_match(controller: InterviewController, position_name: str) -> None:
+    """How well the analysed CV matches the position: precise with a job link, approximate with a typed title,
+    nothing to compare to without a title."""
+    state, t = controller.state, controller.t
+    if not state.candidate_profile:
+        return
+    if not controller.match_target(position_name):
+        st.caption(f":material/info: {t('start.cv_match_no_position')}")
+        return
+    match = controller.current_cv_match(position_name)
+    error = controller.current_cv_match_error(position_name)
+    if not (match or error):
+        return  # computed later in this run (see render)
+    with st.container(key="cv_match"):
+        st.subheader(t("start.cv_match_title"), anchor=False)
+        if error:
+            st.warning(t(error), icon=":material/warning:")
+            return
+        if match.approximate:
+            st.info(t("start.cv_match_approximate"), icon=":material/info:")
+        if match.summary:
+            st.text(match.summary)  # LLM text from the uploaded CV: plain text
+        score_card(match.score, CvMatch.MAX_SCORE, translate=t, aria_label=t("start.cv_match_title"))
+
+
 def render(controller: InterviewController) -> None:
     state, t = controller.state, controller.t
     # Start page only: questions are generated in the chosen language, so it is fixed afterwards.
     language_switcher(state.language, controller.set_language, t("lang.selected"))
-    st.title(f"💼 {t('app.title')}")
+    with st.container(horizontal_alignment="center"):
+        st.title(f"💼 {t('app.title')}", anchor=False, width="content")
     st.write(t("start.intro", count=controller.question_count))
     if state.error:
         st.error(t(state.error))
@@ -121,7 +148,9 @@ def render(controller: InterviewController) -> None:
     _job_url_field(controller)
     name = _position_field(controller)
     _cv_field(controller)
-    start_clicked = st.button(t("start.start"), key="start_btn", type="primary")
+    _cv_match(controller, name)
+    with st.container(horizontal_alignment="center"):
+        start_clicked = st.button(t("start.start"), key="start_btn", type="primary")
 
     if state.detection_pending:
         # Runs before handling Start, so a click that also blurred the link field waits for the result.
@@ -139,3 +168,8 @@ def render(controller: InterviewController) -> None:
             _confirm_general_interview(controller)
         else:
             st.rerun()
+    elif controller.needs_cv_match(name):
+        # After Start, so a click that also committed a new title starts the interview without waiting.
+        st.html(loading_overlay(t("start.cv_matching_title"), t("start.cv_matching_message")))
+        controller.match_cv(name)
+        st.rerun()

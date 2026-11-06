@@ -24,6 +24,11 @@
   "start.cv_tech": "Tech-Stack",
   "start.cv_analyzing_title": "Lebenslauf wird gelesen",
   "start.cv_analyzing_message": "Ihre Kompetenzen und Erfahrung werden analysiert …",
+  "start.cv_match_title": "Wie gut Ihr Lebenslauf zur Stelle passt",
+  "start.cv_match_approximate": "Sehr grobe Schätzung: Es ist nur der Stellentitel bekannt, daher wurden die typischen Anforderungen dafür angenommen. Fügen Sie einen Link zur Stellenanzeige ein, um eine genaue Einschätzung zu erhalten.",
+  "start.cv_match_no_position": "Geben Sie einen Stellentitel oder einen Link zur Stellenanzeige ein, um zu sehen, wie gut Ihr Lebenslauf passt.",
+  "start.cv_matching_title": "Ihr Lebenslauf wird mit der Stelle verglichen",
+  "start.cv_matching_message": "Wir schätzen, wie gut Ihre Erfahrung passt…",
 
   "dialog.no_position_title": "Keine Stelle angegeben",
   "dialog.no_position_text": "Sie haben keine Stelle angegeben, daher sind die Interviewfragen **allgemein** und nicht auf eine bestimmte Rolle zugeschnitten.",
@@ -93,5 +98,6 @@
   "error.cv_encrypted": "Das PDF ist passwortgeschützt. Bitte laden Sie eine ungeschützte Kopie hoch.",
   "error.cv_no_text": "Im PDF wurde kein Text gefunden – vielleicht ist es ein eingescanntes Bild. Bitte laden Sie ein PDF mit markierbarem Text hoch.",
   "error.cv_not_a_cv": "Dieses Dokument sieht nicht wie ein Lebenslauf aus. Bitte laden Sie Ihren Lebenslauf hoch.",
-  "error.cv_analysis_failed": "Der Lebenslauf kann gerade nicht analysiert werden ({detail}). Bitte versuchen Sie es erneut."
+  "error.cv_analysis_failed": "Der Lebenslauf kann gerade nicht analysiert werden ({detail}). Bitte versuchen Sie es erneut.",
+  "error.cv_match_failed": "Ihr Lebenslauf konnte gerade nicht mit der Stelle verglichen werden ({detail})."
 }

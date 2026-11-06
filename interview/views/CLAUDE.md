@@ -26,3 +26,7 @@ fail as "not found".
 shows `loading_overlay` and calls `analyze_cv`. On success the uploader is replaced by a `cv_row` (check + file name +
 red bin `clear_cv_btn`) and an expander with the profile; not rendering the uploader drops its widget state, so it comes
 back empty after the bin. LLM-produced profile text is Markdown-escaped (`_md`) or rendered with `st.text`.
+
+Below the profile, `_cv_match` shows the CV-vs-position score card (`score_card(score, 100, aria_label=...)`) in the
+`cv_match` container. The LLM call runs at the end of `render`, only when Start wasn't clicked (so committing a title by
+clicking Start doesn't wait for it): `needs_cv_match(name)` → `loading_overlay` → `match_cv(name)` → rerun.

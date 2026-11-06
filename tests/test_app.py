@@ -127,9 +127,20 @@ CV_REPLY = json.dumps({
 })
 
 
+MATCH_REPLY = json.dumps({"score": 64, "summary": "Good Python, little cloud."})
+
+
+def _cv_reply(system, user, temperature=1.0):
+    if user.startswith("CV text:"):
+        return CV_REPLY
+    if user.startswith("Rate how well this CV matches"):
+        return MATCH_REPLY
+    return _reply(system, user)
+
+
 def _upload_cv(at, llm):
     """AppTest can't drive `st.file_uploader`: do what its on_change callback does, then let the app analyse."""
-    llm.side_effect = lambda system, user, temperature=1.0: CV_REPLY if user.startswith("CV text:") else _reply(system, user)
+    llm.side_effect = _cv_reply
     at.session_state.app_state.cv_name = "cv.pdf"
     at.session_state.app_state.cv_data = make_pdf("Jane Doe Python developer since 2016")
     at.session_state.app_state.cv_pending = True
@@ -157,3 +168,27 @@ def test_cv_can_be_removed(at, llm):
     at.button(key="clear_cv_btn").click().run()
     assert _state(at).candidate_profile is None
     assert "clear_cv_btn" not in [b.key for b in at.button]
+
+
+def _matches(llm):
+    return [c for c in llm.call_args_list if c.args[1].startswith("Rate how well this CV matches")]
+
+
+def test_cv_without_title_is_not_matched(at, llm):
+    _upload_cv(at, llm)
+    assert _matches(llm) == []
+    assert any("Enter a job title or a link" in c.value for c in at.caption)
+
+
+def test_cv_with_typed_title_shows_approximate_match(at, llm):
+    _upload_cv(at, llm)
+    at.text_input(key="position_input").input("Python Developer").run()
+    if _state(at).cv_match is None:
+        at.run()
+    assert not at.exception
+    assert _state(at).cv_match.score == 64 and _state(at).cv_match.approximate
+    assert len(_matches(llm)) == 1
+    assert any("Very approximate" in i.value for i in at.info)
+    assert any(s.value == "How well your CV matches the position" for s in at.subheader)
+    at.run()
+    assert len(_matches(llm)) == 1  # not recomputed for the same title
