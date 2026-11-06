@@ -4,7 +4,7 @@ from typing import List, Optional
 
 import pytest
 
-from interview.models import CandidateProfile, Language, Position, QuestionText, Skill
+from interview.models import CandidateProfile, Evaluation, InterviewResult, Language, Position, QuestionText, Skill
 
 
 class FakeConnector:
@@ -36,6 +36,19 @@ class FakeGenerator:
         if self.error:
             raise self.error
         return [QuestionText(f"Question {i + 1}?") for i in range(self.count)]
+
+
+class FakeEvaluator:
+    """Stands in for `AnswerEvaluator`: scores every answer `score` and records the calls."""
+
+    def __init__(self, score: int = 7):
+        self.score = score
+        self.calls: List[tuple] = []
+
+    def evaluate_all(self, questions, position: Position, language: Language = Language.default(),
+                     profile: Optional[CandidateProfile] = None) -> InterviewResult:
+        self.calls.append((list(questions), position, language, profile))
+        return InterviewResult([Evaluation(q, self.score, f"Comment in {Language(language).value}") for q in questions])
 
 
 class FakeDetector:

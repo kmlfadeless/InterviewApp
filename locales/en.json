@@ -34,6 +34,9 @@
   "loading.message": "Generating questions for {target}…",
   "loading.general_target": "a general interview",
 
+  "evaluating.title": "Evaluating your answers",
+  "evaluating.message": "Checking {count} answers for relevance, correctness and depth…",
+
   "position.general": "General interview",
   "question.position": "Position: {title}",
   "question.progress": "Question {number} of {total}",
@@ -46,8 +49,18 @@
 
   "results.title": "Interview results",
   "results.overall": "Overall score",
+  "results.your_answer": "Your answer",
+  "results.not_evaluated": "{count} answer(s) could not be evaluated and are not counted in the overall score.",
   "results.again": "Start interview again",
-  "evaluation.dummy_comment": "Good",
+  "evaluation.test_comment": "Test answer: the score was chosen at random, the answer was not evaluated.",
+  "evaluation.failed": "This answer could not be evaluated right now (the AI service didn't respond properly). It is not counted in the overall score.",
+  "evaluation.score": "{score}/{max}",
+  "evaluation.score_unavailable": "–/{max}",
+  "evaluation.explanation": "Evaluation",
+  "evaluation.mistakes": "Mistakes",
+  "evaluation.wrong": "Wrong:",
+  "evaluation.correct": "Correct:",
+  "evaluation.expected": "What a proper answer would contain",
 
   "score.text": "Score: {value}/{max}",
   "score.text_unavailable": "Score: –/{max}",

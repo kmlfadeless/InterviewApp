@@ -34,6 +34,9 @@
   "loading.message": "Fragen werden erstellt für: {target} …",
   "loading.general_target": "ein allgemeines Gespräch",
 
+  "evaluating.title": "Ihre Antworten werden bewertet",
+  "evaluating.message": "{count} Antworten werden auf Relevanz, Richtigkeit und Tiefe geprüft…",
+
   "position.general": "Allgemeines Gespräch",
   "question.position": "Stelle: {title}",
   "question.progress": "Frage {number} von {total}",
@@ -46,8 +49,18 @@
 
   "results.title": "Ergebnisse des Gesprächs",
   "results.overall": "Gesamtbewertung",
+  "results.your_answer": "Ihre Antwort",
+  "results.not_evaluated": "{count} Antwort(en) konnten nicht bewertet werden und zählen nicht zum Gesamtergebnis.",
   "results.again": "Gespräch erneut starten",
-  "evaluation.dummy_comment": "Gut",
+  "evaluation.test_comment": "Testantwort: Die Punktzahl wurde zufällig gewählt, die Antwort wurde nicht bewertet.",
+  "evaluation.failed": "Diese Antwort konnte gerade nicht bewertet werden (der KI-Dienst hat nicht richtig geantwortet). Sie zählt nicht zum Gesamtergebnis.",
+  "evaluation.score": "{score}/{max}",
+  "evaluation.score_unavailable": "–/{max}",
+  "evaluation.explanation": "Bewertung",
+  "evaluation.mistakes": "Fehler",
+  "evaluation.wrong": "Falsch:",
+  "evaluation.correct": "Richtig:",
+  "evaluation.expected": "Was eine gute Antwort enthalten würde",
 
   "score.text": "Punktzahl: {value}/{max}",
   "score.text_unavailable": "Punktzahl: –/{max}",

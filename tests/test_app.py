@@ -18,9 +18,18 @@ COUNT = QuestionGenerator.DEFAULT_COUNT
 QUESTIONS = json.dumps([f"Question {i + 1}?" for i in range(COUNT)])
 
 
+EVALUATION = json.dumps({"score": 6, "explanation": "Partly right.",
+                         "mistakes": [{"wrong": "X", "correct": "Y"}], "expected_answer": "More detail."})
+
+
+def _reply(system, user, temperature=1.0):
+    """Evaluation calls get an evaluation, everything else the question list."""
+    return EVALUATION if "Candidate's answer" in user else QUESTIONS
+
+
 @pytest.fixture
 def llm():
-    with patch("interview.services.openrouter.OpenRouterConnector.complete", return_value=QUESTIONS) as mock:
+    with patch("interview.services.openrouter.OpenRouterConnector.complete", side_effect=_reply) as mock:
         yield mock
 
 
@@ -56,14 +65,22 @@ def test_full_interview_flow(at, llm):
     assert "Python Developer" in llm.call_args.args[1]
 
     for i in range(COUNT):
-        at.text_area(key=f"answer_{i}").input(f"Answer {i}")
+        at.text_area(key=f"answer_{i}").input("test" if i == 0 else f"Answer {i}")
         at.button(key="next_btn").click().run()
         assert not at.exception
+    if _state(at).stage == Stage.EVALUATING:
+        at.run()
 
     state = _state(at)
     assert state.stage == Stage.RESULTS
     assert at.title[0].value == "Interview results"
-    assert [q.answer for q in state.interviewer.questions] == [f"Answer {i}" for i in range(COUNT)]
+    assert [q.answer for q in state.interviewer.questions] == ["test"] + [f"Answer {i}" for i in range(1, COUNT)]
+    evaluations = state.result.evaluations
+    assert evaluations[0].comment.startswith("Test answer")
+    assert all(e.score == 6 and e.comment == "Partly right." for e in evaluations[1:])
+    assert state.result.max_total == 10 * COUNT
+    evaluation_calls = [c for c in llm.call_args_list if "Candidate's answer" in c.args[1]]
+    assert len(evaluation_calls) == COUNT - 1  # no LLM call for the "test" answer
 
     at.button(key="restart_btn").click().run()
     assert _state(at).stage == Stage.START
@@ -112,7 +129,7 @@ CV_REPLY = json.dumps({
 
 def _upload_cv(at, llm):
     """AppTest can't drive `st.file_uploader`: do what its on_change callback does, then let the app analyse."""
-    llm.side_effect = lambda system, user, temperature=1.0: CV_REPLY if user.startswith("CV text:") else QUESTIONS
+    llm.side_effect = lambda system, user, temperature=1.0: CV_REPLY if user.startswith("CV text:") else _reply(system, user)
     at.session_state.app_state.cv_name = "cv.pdf"
     at.session_state.app_state.cv_data = make_pdf("Jane Doe Python developer since 2016")
     at.session_state.app_state.cv_pending = True

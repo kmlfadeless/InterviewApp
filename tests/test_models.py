@@ -170,6 +170,24 @@ def test_interview_result_totals_and_percent():
     assert result.percent == 43
 
 
+def test_interview_result_skips_unevaluated_answers():
+    q = QuestionText("Q")
+    result = InterviewResult([Evaluation(q, 9, "Good"), Evaluation(q, None, "Failed")])
+    assert [e.score for e in result.evaluated] == [9]
+    assert result.total == 9 and result.max_total == 10
+
+
+def test_interview_result_max_grows_with_question_count():
+    q = QuestionText("Q")
+    result = InterviewResult([Evaluation(q, 10, "")] * 12)
+    assert result.max_total == 120 and result.total == 120 and result.percent == 100
+
+
+def test_cv_flag_on_questions():
+    assert QuestionText("Q").about_cv is False
+    assert QuestionText("Q", about_cv=True).about_cv is True
+
+
 def test_interview_result_empty_has_no_percent():
     result = InterviewResult([])
     assert result.total == 0 and result.max_total == 0

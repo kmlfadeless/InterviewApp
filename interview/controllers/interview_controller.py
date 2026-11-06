@@ -20,6 +20,7 @@ class Stage(str, Enum):
     START = "start"
     LOADING = "loading"
     QUESTION = "question"
+    EVALUATING = "evaluating"
     RESULTS = "results"
 
 
@@ -208,7 +209,7 @@ class InterviewController:
             self.state.error = Message("start.load_failed", {"detail": str(exc)})
             self.state.stage = Stage.START
             return
-        cv_questions = [QuestionText(text) for text in profile.questions] if profile else []
+        cv_questions = [QuestionText(text, about_cv=True) for text in profile.questions] if profile else []
         self.state.interviewer = Interviewer(cv_questions + questions)
         self.state.result = None
         self.state.stage = Stage.QUESTION
@@ -236,8 +237,17 @@ class InterviewController:
             interviewer.next()
 
     def finish(self) -> None:
-        self.state.result = self.evaluator.evaluate_all(self.state.interviewer.questions, self.state.position, self.state.language)
-        self.state.stage = Stage.RESULTS
+        """All questions answered. The evaluation itself runs in `evaluate_answers()` so the view can show progress."""
+        self.state.result = None
+        self.state.stage = Stage.EVALUATING
+
+    def evaluate_answers(self) -> None:
+        """Slow: one LLM call per answer (in parallel), then show the results.
+        Answers that can't be evaluated are marked as such by the evaluator, so this never fails."""
+        state = self.state
+        state.result = self.evaluator.evaluate_all(state.interviewer.questions, state.position, state.language,
+                                                   profile=state.candidate_profile)
+        state.stage = Stage.RESULTS
 
     # ---------- restart ----------
 

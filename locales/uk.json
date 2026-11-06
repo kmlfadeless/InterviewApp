@@ -34,6 +34,9 @@
   "loading.message": "Створюємо питання для: {target}…",
   "loading.general_target": "загальна співбесіда",
 
+  "evaluating.title": "Оцінюємо ваші відповіді",
+  "evaluating.message": "Перевіряємо {count} відповідей на відповідність, правильність і глибину…",
+
   "position.general": "Загальна співбесіда",
   "question.position": "Посада: {title}",
   "question.progress": "Питання {number} з {total}",
@@ -46,8 +49,18 @@
 
   "results.title": "Результати співбесіди",
   "results.overall": "Загальна оцінка",
+  "results.your_answer": "Ваша відповідь",
+  "results.not_evaluated": "Не вдалося оцінити відповідей: {count}. Вони не враховані в загальному результаті.",
   "results.again": "Почати співбесіду знову",
-  "evaluation.dummy_comment": "Добре",
+  "evaluation.test_comment": "Тестова відповідь: оцінку вибрано випадково, відповідь не оцінювалася.",
+  "evaluation.failed": "Зараз не вдалося оцінити цю відповідь (сервіс ШІ відповів некоректно). Вона не врахована в загальному результаті.",
+  "evaluation.score": "{score}/{max}",
+  "evaluation.score_unavailable": "–/{max}",
+  "evaluation.explanation": "Оцінка",
+  "evaluation.mistakes": "Помилки",
+  "evaluation.wrong": "Неправильно:",
+  "evaluation.correct": "Правильно:",
+  "evaluation.expected": "Що мала б містити гарна відповідь",
 
   "score.text": "Оцінка: {value}/{max}",
   "score.text_unavailable": "Оцінка: –/{max}",

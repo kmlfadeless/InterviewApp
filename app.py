@@ -7,13 +7,14 @@ and renders the view for the current stage.
 import streamlit as st
 
 from interview.controllers import InterviewController, Stage
-from interview.views import loading_view, question_view, results_view, start_view
+from interview.views import evaluating_view, loading_view, question_view, results_view, start_view
 from interview.views.components import GLOBAL_CSS
 
 VIEWS = {
     Stage.START: start_view.render,
     Stage.LOADING: loading_view.render,
     Stage.QUESTION: question_view.render,
+    Stage.EVALUATING: evaluating_view.render,
     Stage.RESULTS: results_view.render,
 }
 

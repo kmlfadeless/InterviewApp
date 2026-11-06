@@ -34,6 +34,9 @@
   "loading.message": "Создаём вопросы для: {target}…",
   "loading.general_target": "общее собеседование",
 
+  "evaluating.title": "Оцениваем ваши ответы",
+  "evaluating.message": "Проверяем {count} ответов на соответствие вопросу, правильность и глубину…",
+
   "position.general": "Общее собеседование",
   "question.position": "Должность: {title}",
   "question.progress": "Вопрос {number} из {total}",
@@ -46,8 +49,18 @@
 
   "results.title": "Результаты собеседования",
   "results.overall": "Общая оценка",
+  "results.your_answer": "Ваш ответ",
+  "results.not_evaluated": "Не удалось оценить ответов: {count}. Они не учтены в общем результате.",
   "results.again": "Начать собеседование снова",
-  "evaluation.dummy_comment": "Хорошо",
+  "evaluation.test_comment": "Тестовый ответ: оценка выбрана случайно, ответ не оценивался.",
+  "evaluation.failed": "Сейчас не удалось оценить этот ответ (сервис ИИ ответил некорректно). Он не учтён в общем результате.",
+  "evaluation.score": "{score}/{max}",
+  "evaluation.score_unavailable": "–/{max}",
+  "evaluation.explanation": "Оценка",
+  "evaluation.mistakes": "Ошибки",
+  "evaluation.wrong": "Неверно:",
+  "evaluation.correct": "Верно:",
+  "evaluation.expected": "Что должен содержать хороший ответ",
 
   "score.text": "Оценка: {value}/{max}",
   "score.text_unavailable": "Оценка: –/{max}",

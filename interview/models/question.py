@@ -10,9 +10,11 @@ class QuestionAbstract(ABC):
     Subclasses define what kind of answer is expected (free text, options, ...).
     """
 
-    def __init__(self, text: str):
+    def __init__(self, text: str, about_cv: bool = False):
         self.text = text.strip()
         self.answer: Any = None
+        # Asked about the candidate's own CV: the facts can't be checked, only plausibility and correctness.
+        self.about_cv = about_cv
 
     @property
     @abstractmethod
@@ -47,8 +49,8 @@ class QuestionText(QuestionAbstract):
 
     answer_type = "text"
 
-    def __init__(self, text: str, answer: str = ""):
-        super().__init__(text)
+    def __init__(self, text: str, answer: str = "", about_cv: bool = False):
+        super().__init__(text, about_cv=about_cv)
         self.answer = answer
 
     def validate(self, answer: Any) -> Optional[Message]:

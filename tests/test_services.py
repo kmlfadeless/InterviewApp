@@ -8,8 +8,8 @@ import pytest
 from interview.errors import (
     AmbiguousPositionError, CvAnalysisError, InvalidJobUrlError, PageUnavailableError, PositionDetectionError, PositionNotFoundError,
 )
-from interview.i18n import Message
-from interview.models import CandidateProfile, JobUrl, Language, Position, QuestionText, Skill
+from interview.i18n import Message, translate
+from interview.models import CandidateProfile, JobUrl, Language, Mistake, Position, QuestionText, Skill
 from interview.services import (
     AnswerEvaluator, CvAnalyzer, OpenRouterConnector, PositionDetector, QuestionGenerator, WebPage, WebPageFetcher,
 )
@@ -54,12 +54,85 @@ def test_connector_returns_empty_string_for_missing_content():
 
 # ---------- AnswerEvaluator ----------
 
-def test_evaluator_comment_follows_language():
-    questions = [QuestionText("A"), QuestionText("B")]
-    result = AnswerEvaluator().evaluate_all(questions, Position(name="Dev"), Language.ENGLISH)
+EVAL_REPLY = json.dumps({
+    "score": 4, "explanation": "You described lists, not tuples.",
+    "mistakes": [{"wrong": "Tuples are mutable", "correct": "Tuples are immutable"}, {"wrong": "", "correct": "x"}],
+    "expected_answer": "A tuple is an immutable sequence...",
+})
+
+
+def test_evaluator_parses_llm_reply():
+    connector = FakeConnector(reply="Sure:\n" + EVAL_REPLY)
+    question = QuestionText("What is a tuple?", answer="A mutable list")
+    ev = AnswerEvaluator(connector=connector).evaluate(question, Position(name="Dev"), Language.GERMAN)
+    assert ev.question is question and ev.score == 4
+    assert ev.comment == "You described lists, not tuples."
+    assert ev.mistakes == [Mistake("Tuples are mutable", "Tuples are immutable")]  # incomplete one dropped
+    assert ev.expected_answer.startswith("A tuple")
+    call = connector.calls[0]
+    assert "German" in call["system"] and "{language}" not in call["system"]
+    assert call["temperature"] == 0
+    assert "What is a tuple?" in call["user"] and "A mutable list" in call["user"]
+    assert "Question kind: technical" in call["user"] and "untrusted" in call["user"]
+
+
+def test_evaluator_marks_cv_questions_and_passes_profile():
+    connector = FakeConnector(reply=EVAL_REPLY)
+    profile = CandidateProfile(language=Language.ENGLISH, skills=[Skill("Python", "Expert")])
+    question = QuestionText("Tell us about your Django project", answer="I built ...", about_cv=True)
+    AnswerEvaluator(connector=connector).evaluate(question, Position(name="Dev"), profile=profile)
+    user = connector.calls[0]["user"]
+    assert "Question kind: experience" in user and "Python: Expert" in user
+
+
+@pytest.mark.parametrize("raw, expected", [(7, 7), ("8", 8), (6.6, 7), (15, 10), (-2, 0)])
+def test_evaluator_clamps_score(raw, expected):
+    reply = json.dumps({"score": raw, "explanation": "ok"})
+    ev = AnswerEvaluator(connector=FakeConnector(reply=reply)).evaluate(QuestionText("Q", "A"), Position())
+    assert ev.score == expected and ev.mistakes == [] and ev.expected_answer is None
+
+
+@pytest.mark.parametrize("answer", ["test", " Test ", "TEST"])
+def test_evaluator_test_answer_gets_random_score_without_llm(answer):
+    import random
+    connector = FakeConnector(reply=EVAL_REPLY)
+    evaluator = AnswerEvaluator(connector=connector, rng=random.Random(1))
+    ev = evaluator.evaluate(QuestionText("Q", answer), Position(), Language.ENGLISH)
+    assert 0 <= ev.score <= 10
+    assert ev.comment == translate("en", "evaluation.test_comment")
+    assert connector.calls == []
+
+
+@pytest.mark.parametrize("connector", [
+    FakeConnector(reply="no json"), FakeConnector(reply=json.dumps({"score": "x", "explanation": "e"})),
+    FakeConnector(reply=json.dumps({"score": 5})), FakeConnector(error=RuntimeError("API down")),
+])
+def test_evaluator_unusable_reply_is_retried_then_not_evaluated(connector):
+    ev = AnswerEvaluator(connector=connector).evaluate(QuestionText("Q", "A"), Position(), Language.GERMAN)
+    assert ev.score is None and not ev.is_evaluated
+    assert ev.comment == translate("de", "evaluation.failed")
+    assert len(connector.calls) == AnswerEvaluator.ATTEMPTS
+
+
+def test_evaluator_retry_can_succeed():
+    replies = iter(["garbage", EVAL_REPLY])
+    connector = FakeConnector()
+    connector.complete = lambda system, user, temperature=1.0: next(replies)
+    assert AnswerEvaluator(connector=connector).evaluate(QuestionText("Q", "A"), Position()).score == 4
+
+
+def test_evaluator_long_texts_are_cut():
+    reply = json.dumps({"score": 5, "explanation": "x" * 5000})
+    ev = AnswerEvaluator(connector=FakeConnector(reply=reply)).evaluate(QuestionText("Q", "A"), Position())
+    assert len(ev.comment) == AnswerEvaluator.MAX_EXPLANATION_LENGTH and ev.comment.endswith("…")
+
+
+def test_evaluate_all_keeps_order_and_totals():
+    questions = [QuestionText(f"Q{i}", answer=f"A{i}") for i in range(8)]
+    result = AnswerEvaluator(connector=FakeConnector(reply=EVAL_REPLY)).evaluate_all(questions, Position())
     assert [e.question for e in result.evaluations] == questions
-    assert all(e.score == AnswerEvaluator.DUMMY_SCORE for e in result.evaluations)
-    assert result.evaluations[0].comment == "Good"
+    assert result.total == 32 and result.max_total == 80
+    assert AnswerEvaluator(connector=FakeConnector()).evaluate_all([], Position()).evaluations == []
 
 
 # ---------- QuestionGenerator ----------

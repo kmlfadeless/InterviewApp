@@ -5,7 +5,7 @@ from interview.errors import CvAnalysisError, PageUnavailableError
 from interview.i18n import Message
 from interview.models import Language, Position
 
-from tests.conftest import FakeCvAnalyzer, FakeDetector, FakeGenerator
+from tests.conftest import FakeCvAnalyzer, FakeDetector, FakeEvaluator, FakeGenerator
 
 
 @pytest.fixture
@@ -24,8 +24,14 @@ def cv_analyzer():
 
 
 @pytest.fixture
-def controller(generator, detector, cv_analyzer):
-    return InterviewController({}, generator=generator, detector=detector, cv_analyzer=cv_analyzer)
+def evaluator():
+    return FakeEvaluator()
+
+
+@pytest.fixture
+def controller(generator, detector, cv_analyzer, evaluator):
+    return InterviewController({}, generator=generator, detector=detector, cv_analyzer=cv_analyzer,
+                               evaluator=evaluator)
 
 
 def _start_interview(controller, name="Python Developer"):
@@ -138,23 +144,35 @@ def test_go_back_saves_answer_without_validation(controller):
     assert controller.pop_notice() is None
 
 
-def test_answering_last_question_finishes(controller):
+def test_answering_last_question_goes_to_evaluation(controller, evaluator):
     _start_interview(controller)
     for answer in ("a", "b", "c"):
         controller.go_next(answer)
     state = controller.state
+    assert state.stage == Stage.EVALUATING
+    assert state.result is None and evaluator.calls == []  # the slow part runs in evaluate_answers()
+
+    controller.evaluate_answers()
     assert state.stage == Stage.RESULTS
     assert len(state.result.evaluations) == 3
     assert [e.question.answer for e in state.result.evaluations] == ["a", "b", "c"]
-    assert state.result.evaluations[0].comment == "Good"
+    assert state.result.total == 21 and state.result.max_total == 30
 
 
-def test_results_comment_uses_app_language(controller):
+def test_evaluation_gets_app_language_position_and_profile(controller, evaluator):
     controller.set_language(Language.GERMAN)
+    controller.submit_cv("cv.pdf", b"%PDF")
+    controller.analyze_cv()
     _start_interview(controller)
-    for answer in ("a", "b", "c"):
-        controller.go_next(answer)
-    assert controller.state.result.evaluations[0].comment == controller.t("evaluation.dummy_comment")
+    for i in range(controller.state.interviewer.count):
+        controller.go_next(f"answer {i}")
+    controller.evaluate_answers()
+    questions, position, language, profile = evaluator.calls[0]
+    assert language is Language.GERMAN
+    assert position.name == "Python Developer"
+    assert profile is controller.state.candidate_profile
+    # CV questions come first and are marked, so they are judged as experience questions
+    assert [q.about_cv for q in questions] == [True, True, False, False, False]
 
 
 def test_restart_resets_state_but_keeps_language(controller):

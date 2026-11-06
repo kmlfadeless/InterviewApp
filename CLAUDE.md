@@ -21,6 +21,12 @@ dict-like store).
   first, on top of the generated ones; the profile also goes to `QuestionGenerator.generate(..., profile=)`, whose
   prompt requires at least half (`min_cv_questions`) of the generated questions to be about the CV's experience.
   CV text, like job pages, is untrusted data in prompts. Upload cap: `pdf_text.MAX_MB` = `server.maxUploadSize`.
+- Answers: `AnswerEvaluator` (prompt `answer_evaluator_system.md`) makes one LLM call per answer, in parallel, after the
+  last question (stage `EVALUATING`, behind the loading overlay). Criteria: relevance, correctness, depth. It returns a 0–10
+  score, an explanation, `Mistake`s (wrong/correct) and an expected answer for weak ones. CV questions
+  (`QuestionAbstract.about_cv`) are judged for technical correctness and HR plausibility. The answer `test` gets a random score
+  with no LLM call. A failed evaluation has `score=None` and is left out of `InterviewResult.total`/`max_total` (10 per
+  evaluated answer). The score card's bands are percentages of that maximum.
 - `WebPageFetcher` blocks private/loopback hosts on every request, including redirects (SSRF guard for pasted
   links) — keep that when changing it.
 
@@ -33,7 +39,7 @@ dict-like store).
 ## Testing
 
 - Controller logic: instantiate `InterviewController({}, generator=<fake with .count and .generate(position, language,
-  profile=None)>)` (fakes for generator, detector and CV analyzer in `tests/conftest.py`) — plain dict store, no
+  profile=None)>)` (fakes for generator, evaluator, detector and CV analyzer in `tests/conftest.py`) — plain dict store, no
   Streamlit or network needed. `make_pdf(text)` in conftest builds a tiny text PDF for CV tests.
 
 ## Language
