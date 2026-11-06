@@ -33,6 +33,13 @@ Below the profile, `_cv_match` shows the CV-vs-position score card (`score_card(
 `cv_match` container. The LLM call runs at the end of `render`, only when Start wasn't clicked (so committing a title by
 clicking Start doesn't wait for it): `needs_cv_match(name)` → `loading_overlay` → `match_cv(name)` → rerun.
 
+## LLM model cards (start page)
+
+`_model_picker` renders the `model_picker` container (above the settings): one `st.button` per `LlmModel` in columns
+(`model_<key>`, label = bold title + vendor + `model.<key>_hint`), `on_click` → `set_model`. The chosen one is
+`type="primary"` with a check icon; `styles.py` draws all of them as white cards and the primary one with a black border
+and a shadow (hover gives the others a black border and a light shadow).
+
 ## Interview settings (start page)
 
 `_settings` renders the `settings` container (below the CV match, above Start): `st.slider`s (`cv_questions_slider`

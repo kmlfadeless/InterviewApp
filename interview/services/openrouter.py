@@ -4,6 +4,8 @@ from typing import Optional
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from interview.models.llm_model import LlmModel
+
 load_dotenv()
 
 
@@ -11,7 +13,7 @@ class OpenRouterConnector:
     """Thin wrapper around OpenRouter's OpenAI-compatible chat completions API."""
 
     BASE_URL = "https://openrouter.ai/api/v1"
-    DEFAULT_MODEL = "openai/gpt-6-luna"
+    DEFAULT_MODEL = LlmModel.default().value  # the model is chosen on the start page (`LlmModel`)
 
     def __init__(self, model: str = DEFAULT_MODEL, api_key: Optional[str] = None):
         self.model = model

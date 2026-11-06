@@ -1,7 +1,7 @@
 import streamlit as st
 
 from interview.controllers import InterviewController
-from interview.models import AnswerLength, CvMatch, InterviewSettings, Position
+from interview.models import AnswerLength, CvMatch, InterviewSettings, LlmModel, Position
 from interview.views.components import escape_markdown as _md
 from interview.views.components import language_switcher, loading_overlay, score_card
 
@@ -200,6 +200,26 @@ def _cv_match(controller: InterviewController, position_name: str, description: 
         score_card(match.score, CvMatch.MAX_SCORE, translate=t, aria_label=t("start.cv_match_title"))
 
 
+def _model_picker(controller: InterviewController) -> None:
+    """The LLM as three cards side by side (stacked on phones): one button each, the chosen one is a primary
+    button that `styles.py` draws with a black border and a shadow, plus a check icon (not colour alone)."""
+    state, t = controller.state, controller.t
+    with st.container(key="model_picker"):
+        st.subheader(t("start.model_title"), anchor=False)
+        st.caption(t("start.model_intro"))
+        for column, model in zip(st.columns(len(LlmModel)), LlmModel):
+            chosen = model == state.model
+            column.button(
+                f"**{model.title}**\n\n{model.vendor} · {t(f'model.{model.key}_hint')}",
+                key=f"model_{model.key}",
+                icon=":material/check_circle:" if chosen else None,
+                type="primary" if chosen else "secondary",
+                use_container_width=True,
+                on_click=controller.set_model,
+                args=(model,),
+            )
+
+
 # Widget key per `update_settings` argument.
 _SETTING_KEYS = {
     "cv_questions": "cv_questions_slider",
@@ -298,6 +318,7 @@ def render(controller: InterviewController) -> None:
     if state.error:
         st.error(t(state.error))
 
+    _model_picker(controller)
     _job_url_field(controller)
     name = _position_field(controller)
     description = _description_field(controller)

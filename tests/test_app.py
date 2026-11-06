@@ -8,7 +8,8 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from interview.controllers import Stage
-from interview.models import AnswerLength, InterviewSettings, Language, Position
+from interview.models import AnswerLength, InterviewSettings, Language, LlmModel, Position
+from interview.services import OpenRouterConnector, WebPage, WebPageFetcher
 from interview.views.start_view import _SETTING_KEYS
 from tests.conftest import make_pdf
 
@@ -167,6 +168,29 @@ def test_language_switch_translates_ui_and_prompt(at, llm):
 
 
 # ---------- settings ----------
+
+
+def test_model_cards_choose_the_llm():
+    models = []  # the model of the connector each LLM call went through
+
+    def reply(self, system, user, temperature=1.0):
+        models.append(self.model)
+        return _reply(system, user, temperature)
+
+    with patch.object(OpenRouterConnector, "complete", autospec=True, side_effect=reply):
+        at = AppTest.from_file(APP, default_timeout=30)
+        at.run()
+
+        def chosen():
+            return [m for m in LlmModel if at.button(key=f"model_{m.key}").proto.type == "primary"]
+
+        assert chosen() == [LlmModel.default()]
+        at.button(key="model_mistral").click().run()
+        assert _state(at).model == LlmModel.MISTRAL
+        assert chosen() == [LlmModel.MISTRAL]
+        _start(at)
+    assert _state(at).stage == Stage.QUESTION
+    assert models == [LlmModel.MISTRAL.value]
 
 
 def test_settings_sliders_change_the_interview(at, llm):
@@ -355,3 +379,70 @@ def test_cv_with_typed_title_shows_approximate_match(at, llm):
     assert any(s.value == "How well your CV matches the position" for s in at.subheader)
     at.run()
     assert len(_matches(llm)) == 1  # not recomputed for the same title
+
+
+DETECTION_REPLY = json.dumps({"status": "found", "title": "Backend Developer", "summary": "Builds APIs."})
+
+
+def _step(user):
+    """Which step of the app an LLM request belongs to, judged from its user prompt."""
+    for prefix, step in (
+        ("URL:", "job link"),
+        ("CV text:", "CV analysis"),
+        ("Rate how well this CV matches", "CV match"),
+    ):
+        if user.startswith(prefix):
+            return step
+    return "evaluation" if "Candidate's answer" in user else "questions"
+
+
+@pytest.mark.parametrize("model", list(LlmModel))
+def test_chosen_model_is_used_by_every_llm_step(model):
+    """Every request to OpenRouter — job link, CV analysis, CV match, questions, evaluation — goes to the chosen model."""
+    calls = []  # (step, model of the connector the request went through)
+    replies = {
+        "job link": DETECTION_REPLY,
+        "CV analysis": CV_REPLY,
+        "CV match": MATCH_REPLY,
+        "questions": QUESTIONS,
+        "evaluation": EVALUATION,
+    }
+
+    def reply(self, system, user, temperature=1.0):
+        calls.append((_step(user), self.model))
+        return replies[_step(user)]
+
+    page = WebPage(url="https://example.com/job", title="Backend Developer", text="We hire a backend developer.")
+    llm = patch.object(OpenRouterConnector, "complete", autospec=True, side_effect=reply)
+    with llm, patch.object(WebPageFetcher, "fetch", return_value=page):
+        at = AppTest.from_file(APP, default_timeout=30)
+        at.run()
+        at.button(key=f"model_{model.key}").click().run()
+
+        at.text_input(key="job_url_input").input("https://example.com/job")
+        at.button(key="fetch_url_btn").click().run()  # detection behind the overlay, then a rerun
+        assert _state(at).detected_title == "Backend Developer"
+
+        state = _state(at)  # what the CV uploader's callback does (AppTest can't drive st.file_uploader)
+        state.cv_name, state.cv_data, state.cv_pending = "cv.pdf", make_pdf("Jane Doe Python developer"), True
+        at.run()  # CV analysis, then the CV match against the detected position
+        if _state(at).cv_match is None:
+            at.run()
+        assert _state(at).cv_match is not None
+
+        at.button(key="start_btn").click().run()
+        if _state(at).stage == Stage.LOADING:
+            at.run()
+        _pin_stale_settings(at)
+        i = 0
+        while _state(at).stage == Stage.QUESTION:
+            at.text_area(key=f"answer_{i}").input(f"Answer {i}")
+            at.button(key="next_btn").click().run()
+            i += 1
+        if _state(at).stage == Stage.EVALUATING:
+            at.run()
+        assert not at.exception
+        assert _state(at).stage == Stage.RESULTS
+
+    assert {step for step, _ in calls} == set(replies)  # every LLM step ran...
+    assert {used for _, used in calls} == {model.value}  # ...and each request went to the chosen model

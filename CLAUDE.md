@@ -26,6 +26,9 @@ dict-like store).
   don't add to the total) and the `AnswerLength` (super_easy/short/standard/detailed: answer effort, not technical
   difficulty; its `prompt_hint` goes to the generator and the evaluator). `SUPER_EASY` (`is_choice`) makes every
   question a `QuestionChoice`. CV questions only count when a CV was analysed; with 0 questions in total Start is disabled.
+- LLM model (start page, `controller.set_model`, start page only, kept on restart): `LlmModel` (value = OpenRouter ID:
+  GPT-6 Luna (default), Mistral Large 4, Claude Sonnet 5.5) in `AppState.model`. The controller points every service's
+  `connector.model` at it (`_apply_model`, on every run and on change), so all LLM calls of an interview use one model.
 - Questions: `QuestionGenerator.generate(position, language, profile=, settings=)` makes one LLM call returning a JSON
   object with one list of question objects per `QuestionCategory` (`cv`, `hard`, `code_review`, `soft`; free-text or
   multiple-choice format, see `interviewer_system.md`); questions come back in that order, tagged with their category.

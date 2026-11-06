@@ -3,8 +3,9 @@ import pytest
 from interview.controllers import AppState, InterviewController, Stage
 from interview.errors import CvAnalysisError, CvMatchError, PageUnavailableError
 from interview.i18n import Message
-from interview.models import AnswerLength, InterviewSettings, Language, Position, QuestionCategory
-from tests.conftest import FakeCvAnalyzer, FakeCvMatcher, FakeDetector, FakeEvaluator, FakeGenerator
+from interview.models import AnswerLength, InterviewSettings, Language, LlmModel, Position, QuestionCategory
+from interview.services import OpenRouterConnector, QuestionGenerator
+from tests.conftest import FakeConnector, FakeCvAnalyzer, FakeCvMatcher, FakeDetector, FakeEvaluator, FakeGenerator
 
 
 @pytest.fixture
@@ -233,6 +234,46 @@ def test_restart_resets_state_but_keeps_language_and_settings(controller):
     assert controller.state.interviewer is None
     assert controller.state.language == Language.RUSSIAN
     assert controller.state.settings == settings
+
+
+# ---------- LLM model ----------
+
+
+def test_default_model():
+    assert InterviewController({}, generator=FakeGenerator()).state.model == LlmModel.default()
+
+
+def test_model_goes_to_every_connector():
+    controller = InterviewController({})  # real services, each with its own (lazy, keyless) connector
+    controller.set_model(LlmModel.MISTRAL)
+    services = (controller.generator, controller.evaluator, controller.detector, controller.cv_analyzer)
+    assert {s.connector.model for s in services + (controller.cv_matcher,)} == {LlmModel.MISTRAL.value}
+    # A new controller on the same store (the next Streamlit run) points its services at the stored model
+    assert InterviewController(controller._store).generator.connector.model == LlmModel.MISTRAL.value
+
+
+def test_model_reaches_an_injected_connector():
+    connector = FakeConnector()
+    InterviewController({"app_state": AppState(model=LlmModel.CLAUDE)}, generator=QuestionGenerator(connector))
+    assert connector.model == LlmModel.CLAUDE.value
+
+
+def test_model_can_change_only_on_start_page(controller):
+    controller.set_model(LlmModel.CLAUDE)
+    _start_interview(controller)
+    controller.set_model(LlmModel.MISTRAL)
+    assert controller.state.model == LlmModel.CLAUDE
+
+
+def test_restart_keeps_model(controller):
+    controller.set_model(LlmModel.MISTRAL)
+    _start_interview(controller)
+    controller.restart()
+    assert controller.state.model == LlmModel.MISTRAL
+
+
+def test_connector_default_model_is_the_default_choice():
+    assert OpenRouterConnector(api_key="k").model == LlmModel.default().value
 
 
 # ---------- settings ----------

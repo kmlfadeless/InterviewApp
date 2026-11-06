@@ -48,6 +48,29 @@ GLOBAL_CSS = """
 }
 .st-key-clear_url_btn button:active, .st-key-clear_cv_btn button:active { background: #991b1b; color: #ffffff; }
 
+/* LLM model cards (start page): white cards of equal height; the chosen one gets a black border and a shadow */
+.st-key-model_picker [data-testid="stHorizontalBlock"] { align-items: stretch; padding-bottom: 24px; }
+.st-key-model_picker [data-testid="stColumn"] > div, .st-key-model_picker [data-testid="stElementContainer"],
+.st-key-model_picker .stButton { height: 100%; }
+.st-key-model_picker button {
+    height: 100%; min-height: 104px; padding: 0.8rem 1rem; border-radius: 12px;
+    align-items: flex-start; justify-content: flex-start; gap: 0.4rem; text-align: left;
+    background: #ffffff !important; color: #374151 !important; border: 1px solid #d1d5db !important;
+    transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.st-key-model_picker button p { font-size: 0.9rem; text-align: left; margin: 0; }
+.st-key-model_picker button p strong { font-size: 1.05rem; color: #111827; }
+.st-key-model_picker button:hover, .st-key-model_picker button:focus-visible {
+    border-color: #000000 !important; color: #111827 !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); transform: translateY(-1px);
+}
+.st-key-model_picker [data-testid="stBaseButton-primary"],
+.st-key-model_picker [data-testid="stBaseButton-primary"]:hover,
+.st-key-model_picker [data-testid="stBaseButton-primary"]:focus:not(:active) {
+    border: 2px solid #000000 !important; color: #111827 !important;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
 /* "Restart the test interview" rendered as a plain link */
 .st-key-restart_link button { padding: 0; min-height: 0; }
 .st-key-restart_link button p { text-decoration: underline; color: #6b7280; }

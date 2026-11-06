@@ -5,6 +5,7 @@ from interview.models.interview_settings import AnswerLength, InterviewSettings
 from interview.models.interviewer import Interviewer
 from interview.models.job_url import JobUrl
 from interview.models.language import Language
+from interview.models.llm_model import LlmModel
 from interview.models.position import Position
 from interview.models.question import CodeSnippet, QuestionAbstract, QuestionCategory, QuestionChoice, QuestionText
 
@@ -19,6 +20,7 @@ __all__ = [
     "Interviewer",
     "JobUrl",
     "Language",
+    "LlmModel",
     "Mistake",
     "Position",
     "QuestionAbstract",

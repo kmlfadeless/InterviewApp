@@ -11,6 +11,7 @@ from interview.models.evaluation import InterviewResult
 from interview.models.interview_settings import AnswerLength, InterviewSettings
 from interview.models.interviewer import Interviewer
 from interview.models.language import Language
+from interview.models.llm_model import LlmModel
 from interview.models.position import Position
 from interview.services.cv_analyzer import CvAnalyzer
 from interview.services.cv_matcher import CvMatcher
@@ -35,6 +36,7 @@ class AppState:
     language: Language = field(default_factory=Language.default)  # app language: UI texts, LLM input and output
     position: Position = field(default_factory=Position)
     settings: InterviewSettings = field(default_factory=InterviewSettings)  # question counts and answer length
+    model: LlmModel = field(default_factory=LlmModel.default)  # the LLM every call goes to
     interviewer: Optional[Interviewer] = None
     result: Optional[InterviewResult] = None
     error: Optional[Message] = None  # shown on the start page (e.g. API failure)
@@ -86,6 +88,7 @@ class InterviewController:
         self.cv_matcher = cv_matcher or CvMatcher()
         if self.STATE_KEY not in store:
             store[self.STATE_KEY] = AppState()
+        self._apply_model()
 
     # ---------- read access for views ----------
 
@@ -243,6 +246,22 @@ class InterviewController:
         if profile and profile.language != language:  # same for a CV profile
             self.submit_cv(self.state.cv_name, self.state.cv_data)
 
+    # ---------- LLM model ----------
+
+    def set_model(self, model: LlmModel) -> None:
+        """Choose the LLM (start page only, like the language: one interview is generated and graded by one model)."""
+        if self.state.stage == Stage.START:
+            self.state.model = LlmModel(model)
+            self._apply_model()
+
+    def _apply_model(self) -> None:
+        """Point every service's OpenRouter connector at the chosen model (fakes without a connector are skipped)."""
+        services = (self.generator, self.evaluator, self.detector, self.cv_analyzer, self.cv_matcher)
+        for service in services:
+            connector = getattr(service, "connector", None)
+            if connector is not None:
+                connector.model = self.state.model.value
+
     # ---------- settings ----------
 
     def update_settings(
@@ -350,5 +369,6 @@ class InterviewController:
     # ---------- restart ----------
 
     def restart(self) -> None:
-        # The language and the interview settings are the user's choices: kept for the next interview.
-        self._store[self.STATE_KEY] = AppState(language=self.state.language, settings=self.state.settings)
+        # The language, the interview settings and the model are the user's choices: kept for the next interview.
+        state = self.state
+        self._store[self.STATE_KEY] = AppState(language=state.language, settings=state.settings, model=state.model)
