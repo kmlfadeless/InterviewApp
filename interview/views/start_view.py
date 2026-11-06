@@ -249,13 +249,17 @@ def _settings(controller: InterviewController) -> None:
             on_change=on_change,
             help=t("start.hard_questions_help"),
         )
+        # The callback writes this widget's state to clamp it when hard skills
+        # decrease. Initialize through state too, without a competing default.
+        code_review_key = _SETTING_KEYS["code_review_questions"]
+        if code_review_key not in st.session_state:
+            st.session_state[code_review_key] = settings.code_review_questions
         # Part of the hard-skill questions, so it goes up to their count (a slider needs max > min: 1 while disabled).
         st.slider(
             t("start.code_review_questions"),
             0,
             max(settings.hard_questions, 1),
-            settings.code_review_questions,
-            key=_SETTING_KEYS["code_review_questions"],
+            key=code_review_key,
             on_change=on_change,
             disabled=not settings.hard_questions,
             help=t("start.code_review_questions_help"),

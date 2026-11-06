@@ -186,17 +186,27 @@ def test_settings_sliders_change_the_interview(at, llm):
     assert "1 hard-skill questions" in user_prompt and "SHORT answers" in user_prompt
 
 
-def test_code_review_slider_follows_hard_skills(at):
+def test_code_review_slider_follows_hard_skills(at, monkeypatch):
+    # Streamlit reports this warning only once per process. Reset it so another
+    # AppTest cannot hide a regression in this flow.
+    monkeypatch.setattr("streamlit.elements.lib.policies._shown_default_value_warning", False)
     at.slider(key="hard_questions_slider").set_value(4)
     at.slider(key="code_review_slider").set_value(3).run()
     assert _state(at).settings.code_review_questions == 3
+    assert not at.warning
     at.slider(key="hard_questions_slider").set_value(2).run()
     assert not at.exception
     slider = at.slider(key="code_review_slider")
     assert slider.max == 2 and slider.value == 2
+    assert not at.warning
     assert _state(at).settings.code_review_questions == 2
     at.slider(key="hard_questions_slider").set_value(0).run()
     assert at.slider(key="code_review_slider").disabled and at.slider(key="code_review_slider").value == 0
+    assert not at.warning
+    at.slider(key="hard_questions_slider").set_value(4).run()
+    assert at.slider(key="code_review_slider").value == 0
+    assert not at.exception
+    assert not at.warning
 
 
 CHOICE_QUESTIONS = json.dumps(
