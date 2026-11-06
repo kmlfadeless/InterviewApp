@@ -3,7 +3,7 @@ import re
 import streamlit as st
 
 from interview.controllers import InterviewController
-from interview.models import CvMatch
+from interview.models import CvMatch, Position
 from interview.views.components import language_switcher, loading_overlay, score_card
 
 
@@ -64,6 +64,36 @@ def _position_field(controller: InterviewController) -> str:
                          placeholder=t("start.position_placeholder"))
 
 
+def _detected_description(controller: InterviewController) -> str:
+    """The details read from the job posting, as plain text in the app language (they were translated at detection)."""
+    position, t = controller.state.detected_position, controller.t
+    lines = [f"{t(key)}: {value}" for key, value in (("position.company", position.company),
+                                                       ("position.seniority", position.seniority)) if value]
+    if position.summary:
+        lines += ["", position.summary]
+    for key, items in (("position.tech_stack", position.tech_stack), ("position.requirements", position.requirements),
+                       ("position.nice_to_have", position.nice_to_have),
+                       ("position.responsibilities", position.responsibilities)):
+        if items:
+            lines += ["", f"{t(key)}:"] + [f"• {item}" for item in items]
+    return "\n".join(lines).strip()
+
+
+def _description_field(controller: InterviewController) -> str:
+    """Job description: locked to the details read from the link, else optional free text typed by the candidate."""
+    state, t = controller.state, controller.t
+    label = t("start.description_label")
+    if state.detected_title:
+        # Shown only for reference: the detected details themselves go to the LLM (see Position.describe).
+        st.text_area(label, value=_detected_description(controller) or t("start.description_none"),
+                     key="description_detected", disabled=True, height=200)
+        return ""
+    # `value` restores the text when we come back here (e.g. after a failed question generation).
+    return st.text_area(label, key="description_input", value=state.position.description or "",
+                        placeholder=t("start.description_placeholder"), help=t("start.description_help"),
+                        max_chars=Position.MAX_DESCRIPTION_LENGTH, height=200)
+
+
 def _md(text: str) -> str:
     """Escape Markdown in text the LLM produced from the uploaded CV, so it renders as plain text."""
     return re.sub(r"([\\`*_{}\[\]()#+\-.!|<>~$:])", r"\\\1", text)
@@ -110,17 +140,17 @@ def _cv_field(controller: InterviewController) -> None:
         st.error(t(state.cv_error), icon=":material/description:")
 
 
-def _cv_match(controller: InterviewController, position_name: str) -> None:
-    """How well the analysed CV matches the position: precise with a job link, approximate with a typed title,
-    nothing to compare to without a title."""
+def _cv_match(controller: InterviewController, position_name: str, description: str) -> None:
+    """How well the analysed CV matches the position: precise with a job link or a typed description, approximate
+    with a typed title only, nothing to compare to without a title."""
     state, t = controller.state, controller.t
     if not state.candidate_profile:
         return
-    if not controller.match_target(position_name):
+    if not controller.match_target(position_name, description):
         st.caption(f":material/info: {t('start.cv_match_no_position')}")
         return
-    match = controller.current_cv_match(position_name)
-    error = controller.current_cv_match_error(position_name)
+    match = controller.current_cv_match(position_name, description)
+    error = controller.current_cv_match_error(position_name, description)
     if not (match or error):
         return  # computed later in this run (see render)
     with st.container(key="cv_match"):
@@ -147,8 +177,9 @@ def render(controller: InterviewController) -> None:
 
     _job_url_field(controller)
     name = _position_field(controller)
+    description = _description_field(controller)
     _cv_field(controller)
-    _cv_match(controller, name)
+    _cv_match(controller, name, description)
     with st.container(horizontal_alignment="center"):
         start_clicked = st.button(t("start.start"), key="start_btn", type="primary")
 
@@ -164,12 +195,12 @@ def render(controller: InterviewController) -> None:
         st.rerun()
 
     if start_clicked:
-        if controller.start(name):
+        if controller.start(name, description):
             _confirm_general_interview(controller)
         else:
             st.rerun()
-    elif controller.needs_cv_match(name):
+    elif controller.needs_cv_match(name, description):
         # After Start, so a click that also committed a new title starts the interview without waiting.
         st.html(loading_overlay(t("start.cv_matching_title"), t("start.cv_matching_message")))
-        controller.match_cv(name)
+        controller.match_cv(name, description)
         st.rerun()

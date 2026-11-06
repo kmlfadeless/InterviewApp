@@ -20,10 +20,11 @@ dict-like store).
   `CandidateProfile` (skills + levels, tech stack, red flags, `CvAnalyzer.QUESTION_COUNT` questions). Its questions come
   first, on top of the generated ones; the profile also goes to `QuestionGenerator.generate(..., profile=)`, whose
   prompt requires at least half (`min_cv_questions`) of the generated questions to be about the CV's experience.
-  CV text, like job pages, is untrusted data in prompts. Upload cap: `pdf_text.MAX_MB` = `server.maxUploadSize`.
+  CV text, like job pages and typed job descriptions, is untrusted data in prompts. Upload cap: `pdf_text.MAX_MB` = `server.maxUploadSize`.
 - CV match (start page): `CvMatcher` makes one LLM call (prompt `cv_matcher_system.md`) and scores 0–100 how well the
   analysed CV fits `controller.match_target()`. That is the position detected from the link (precise), else the typed
-  title (`CvMatch.approximate`, shown with a "very approximate" notice), else nothing: with no title there's nothing to
+  title + typed job description (`Position.description`; precise with one, `CvMatch.approximate` with a "very approximate"
+  notice without), else nothing: with no title there's nothing to
   compare to. The result and any error are cached under `cv_match_for` (language + position text); a new CV or a
   language switch resets them.
 - Answers: `AnswerEvaluator` (prompt `answer_evaluator_system.md`) makes one LLM call per answer, in parallel, after the

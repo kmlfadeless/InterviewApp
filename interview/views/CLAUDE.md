@@ -16,7 +16,9 @@ Entering a link (Enter/blur) calls `submit_job_url`; the Fetch button (`fetch_ur
 on touch screens and for retrying an unchanged link) does the same → the view shows `loading_overlay` and calls
 `detect_position`. On success the link and title fields are rendered **disabled** under different widget keys
 (`job_url_locked`, `position_detected`) and a red bin button (`clear_url_btn` → `clear_job_url`) reverts to the
-editable fields (`job_url_input`, `position_input`). Both buttons share the `job_url_row` container, which CSS
+editable fields (`job_url_input`, `position_input`). The job description text area follows the same rule:
+`description_detected` (disabled, the detected details rendered with `position.*` locale labels) vs `description_input`
+(optional free text, capped at `Position.MAX_DESCRIPTION_LENGTH`, passed with the title to `start`/the CV-match methods). Both buttons share the `job_url_row` container, which CSS
 keeps on one row on phones. Pages rendered only by JavaScript may yield no text and
 fail as "not found".
 

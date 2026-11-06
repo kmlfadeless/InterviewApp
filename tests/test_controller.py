@@ -100,6 +100,21 @@ def test_detected_position_takes_precedence_over_typed_name(controller):
     assert controller.state.position.source_url == "https://example.com/job"
 
 
+
+def test_start_with_typed_description(controller):
+    long_text = "x" * (Position.MAX_DESCRIPTION_LENGTH + 10)
+    controller.start("Dev", "  " + long_text)
+    assert controller.state.position.description == "x" * Position.MAX_DESCRIPTION_LENGTH
+    controller.start("Dev", "   ")
+    assert controller.state.position.description is None
+
+
+def test_detected_position_ignores_typed_description(controller):
+    controller.submit_job_url("https://example.com/job")
+    controller.detect_position()
+    controller.start("Something typed", "Typed description")
+    assert controller.state.position.description is None
+
 # ---------- loading ----------
 
 def test_load_questions_success(controller, generator):
@@ -377,6 +392,16 @@ def test_typed_title_gives_approximate_match_once(controller, cv_matcher):
     assert controller.needs_cv_match("Java Developer")
     profile, position, language = cv_matcher.calls[0]
     assert profile is controller.state.candidate_profile and position.name == "Python Developer"
+
+
+def test_typed_description_gives_precise_match_per_text(controller, cv_matcher):
+    _with_cv(controller)
+    controller.match_cv("Dev", "Django, PostgreSQL, 5+ years")
+    match = controller.current_cv_match("Dev", "Django, PostgreSQL, 5+ years")
+    assert match and not match.approximate
+    assert cv_matcher.calls[0][1].description == "Django, PostgreSQL, 5+ years"
+    assert controller.needs_cv_match("Dev", "Flask")  # another description: compared again
+    assert controller.match_target("", "Django") is None  # a description alone has no title to compare to
 
 
 def test_detected_position_gives_precise_match(controller, detector):

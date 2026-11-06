@@ -8,7 +8,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from interview.controllers import Stage
-from interview.models import Language
+from interview.models import Language, Position
 from interview.services.question_generator import QuestionGenerator
 
 from tests.conftest import make_pdf
@@ -85,6 +85,27 @@ def test_full_interview_flow(at, llm):
     at.button(key="restart_btn").click().run()
     assert _state(at).stage == Stage.START
 
+
+def test_typed_description_goes_to_the_prompt(at, llm):
+    field = at.text_area(key="description_input")
+    assert not field.disabled
+    field.input("Build REST APIs with Django and PostgreSQL.")
+    _start(at)
+    assert _state(at).stage == Stage.QUESTION
+    assert _state(at).position.description == "Build REST APIs with Django and PostgreSQL."
+    assert "Build REST APIs with Django and PostgreSQL." in llm.call_args_list[0].args[1]
+
+
+def test_detected_position_locks_description(at):
+    _state(at).job_url = "https://example.com/job"
+    _state(at).detected_position = Position(name="Backend Developer", source_url="https://example.com/job",
+                                            summary="Builds APIs.", requirements=["Python"])
+    at.run()
+    assert not at.exception
+    field = at.text_area(key="description_detected")
+    assert field.disabled
+    assert "Builds APIs." in field.value and "Requirements:\n• Python" in field.value
+    assert not [w for w in at.text_area if w.key == "description_input"]
 
 def test_empty_answer_shows_warning(at):
     _start(at)

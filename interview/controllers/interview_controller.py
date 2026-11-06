@@ -173,25 +173,31 @@ class InterviewController:
 
     # ---------- CV match with the position ----------
 
-    def match_target(self, position_name: str) -> Optional[Position]:
-        """The position the CV is compared to: the one detected from the link (precise), else the typed title
-        (approximate), else None — with no title at all there is nothing to compare to."""
+    @staticmethod
+    def typed_position(position_name: str, description: str = "") -> Position:
+        """The position as typed by hand: a title and, optionally, a pasted job description (capped)."""
+        text = (description or "").strip()[: Position.MAX_DESCRIPTION_LENGTH].strip()
+        return Position(name=position_name or "", description=text or None)
+
+    def match_target(self, position_name: str, description: str = "") -> Optional[Position]:
+        """The position the CV is compared to: the one detected from the link (precise), else the typed title with
+        its typed description (approximate without one), else None — with no title there is nothing to compare to."""
         if self.state.detected_position:
             return self.state.detected_position
-        position = Position(name=position_name or "")
+        position = self.typed_position(position_name, description)
         return None if position.is_general else position
 
     def _match_key(self, position: Position) -> str:
         return f"{self.state.language.code}|{position.describe()}"
 
-    def needs_cv_match(self, position_name: str) -> bool:
+    def needs_cv_match(self, position_name: str, description: str = "") -> bool:
         """True when a CV is analysed and there is a position it hasn't been matched against yet."""
-        target = self.match_target(position_name)
+        target = self.match_target(position_name, description)
         return bool(self.state.candidate_profile and target and self.state.cv_match_for != self._match_key(target))
 
-    def match_cv(self, position_name: str) -> None:
+    def match_cv(self, position_name: str, description: str = "") -> None:
         """Slow: one LLM call. A failure is remembered for the same position too, so it isn't retried on every rerun."""
-        target = self.match_target(position_name)
+        target = self.match_target(position_name, description)
         if not (self.state.candidate_profile and target):
             return
         self._reset_cv_match()
@@ -201,15 +207,15 @@ class InterviewController:
         except CvMatchError as exc:
             self.state.cv_match_error = exc.message
 
-    def current_cv_match(self, position_name: str) -> Optional[CvMatch]:
+    def current_cv_match(self, position_name: str, description: str = "") -> Optional[CvMatch]:
         """The match for the current CV and position, or None (no CV/position, or not computed for it yet)."""
-        target = self.match_target(position_name)
+        target = self.match_target(position_name, description)
         if target and self.state.cv_match_for == self._match_key(target):
             return self.state.cv_match
         return None
 
-    def current_cv_match_error(self, position_name: str) -> Optional[Message]:
-        target = self.match_target(position_name)
+    def current_cv_match_error(self, position_name: str, description: str = "") -> Optional[Message]:
+        target = self.match_target(position_name, description)
         if target and self.state.cv_match_for == self._match_key(target):
             return self.state.cv_match_error
         return None
@@ -238,16 +244,16 @@ class InterviewController:
 
     # ---------- start ----------
 
-    def start(self, position_name: str) -> bool:
+    def start(self, position_name: str, description: str = "") -> bool:
         """Begin an interview. Returns True if the user must confirm a general interview first.
 
         A position detected from a job link (title + posting details) takes precedence over
-        `position_name`; a manually typed title has no details.
+        `position_name` and `description`; a manually typed title may come with a typed job description.
         """
         if self.state.detected_position:
             self.state.position = self.state.detected_position
         else:
-            self.state.position = Position(name=position_name)
+            self.state.position = self.typed_position(position_name, description)
         self.state.error = None
         if self.state.position.is_general:
             return True
