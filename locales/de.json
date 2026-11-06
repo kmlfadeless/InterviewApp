@@ -2,7 +2,6 @@
   "app.title": "KI-Vorstellungsgespräch",
   "lang.selected": "ausgewählt",
 
-  "start.intro": "Sie erhalten {count} Interviewfragen, eine nach der anderen.",
   "start.load_failed": "Die Fragen konnten nicht geladen werden: {detail}",
   "start.job_url_label": "Link zur Stellenanzeige (optional)",
   "start.job_url_help": "Fügen Sie den Link ein und drücken Sie Enter oder tippen Sie auf „Abrufen“ – wir lesen die Stellenbezeichnung von der Seite.",

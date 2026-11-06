@@ -2,7 +2,6 @@
   "app.title": "AI Interview",
   "lang.selected": "selected",
 
-  "start.intro": "You will get {count} interview questions, one at a time.",
   "start.load_failed": "Could not load questions: {detail}",
   "start.job_url_label": "Link to the job posting (optional)",
   "start.job_url_help": "Paste the link and press Enter or tap Fetch — we'll read the job title from the page.",

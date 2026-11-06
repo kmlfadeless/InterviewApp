@@ -168,7 +168,6 @@ def test_settings_sliders_change_the_interview(at, llm):
     assert not at.exception
     assert _state(at).settings == InterviewSettings(cv_questions=DEFAULTS.cv_questions, hard_questions=1,
                                                     soft_questions=1, answer_length=AnswerLength.SHORT)
-    assert "You will get 2 interview questions" in at.markdown[0].value
     assert any(c.value == "A few sentences per answer." for c in at.caption)
 
     _start(at)
@@ -274,7 +273,6 @@ def test_cv_upload_shows_profile_and_adds_questions(at, llm):
     assert not at.slider(key="cv_questions_slider").disabled
     assert any("CV analysed: cv" in m.value for m in at.markdown)
     assert any("Python" in m.value and "Expert" in m.value for m in at.markdown)
-    assert f"You will get {COUNT + 2} interview questions" in at.markdown[0].value
 
     _start(at)
     assert _state(at).interviewer.count == COUNT + 2

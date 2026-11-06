@@ -214,7 +214,6 @@ def render(controller: InterviewController) -> None:
     language_switcher(state.language, controller.set_language, t("lang.selected"))
     with st.container(horizontal_alignment="center"):
         st.title(f"💼 {t('app.title')}", anchor=False, width="content")
-    st.write(t("start.intro", count=controller.question_count))
     if state.error:
         st.error(t(state.error))
 
