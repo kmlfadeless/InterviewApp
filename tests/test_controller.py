@@ -38,8 +38,18 @@ def controller(generator, detector, cv_analyzer, evaluator, cv_matcher):
     controller = InterviewController({}, generator=generator, detector=detector, cv_analyzer=cv_analyzer,
                                      evaluator=evaluator, cv_matcher=cv_matcher)
     # 3 questions without a CV (2 hard + 1 soft), 5 with one
-    controller.update_settings(2, 2, 1, AnswerLength.STANDARD)
+    _set(controller, 2, 2, 1, AnswerLength.STANDARD)
     return controller
+
+
+def _set(controller, cv, hard, soft, length, code_review=0):
+    controller.update_settings(cv_questions=cv, hard_questions=hard, code_review_questions=code_review,
+                               soft_questions=soft, answer_length=length)
+
+
+def _settings(cv, hard, soft, length, code_review=0):
+    return InterviewSettings(cv_questions=cv, hard_questions=hard, code_review_questions=code_review,
+                             soft_questions=soft, answer_length=length)
 
 
 def _start_interview(controller, name="Python Developer"):
@@ -214,20 +224,20 @@ def test_restart_resets_state_but_keeps_language_and_settings(controller):
 
 def test_default_settings():
     controller = InterviewController({}, generator=FakeGenerator(), detector=FakeDetector())
-    assert controller.state.settings == InterviewSettings(2, 7, 3, AnswerLength.STANDARD)
+    assert controller.state.settings == _settings(2, 7, 3, AnswerLength.STANDARD)
     assert controller.question_count == 10  # no CV: its questions aren't counted
 
 
 def test_update_settings_clamps_counts(controller):
-    controller.update_settings(-1, 25, 4, "detailed")
-    assert controller.state.settings == InterviewSettings(0, 20, 4, AnswerLength.DETAILED)
+    _set(controller, -1, 25, 4, "detailed")
+    assert controller.state.settings == _settings(0, 20, 4, AnswerLength.DETAILED)
     assert controller.question_count == 24
 
 
 def test_settings_are_passed_to_generator_and_evaluator(controller, generator, evaluator):
-    controller.update_settings(2, 1, 3, AnswerLength.SHORT)
+    _set(controller, 2, 1, 3, AnswerLength.SHORT)
     _start_interview(controller)
-    assert generator.calls[0][3] == InterviewSettings(2, 1, 3, AnswerLength.SHORT)
+    assert generator.calls[0][3] == _settings(2, 1, 3, AnswerLength.SHORT)
     questions = controller.state.interviewer.questions
     assert [q.category for q in questions] == [QuestionCategory.HARD] + [QuestionCategory.SOFT] * 3
     for i in range(len(questions)):
@@ -238,12 +248,45 @@ def test_settings_are_passed_to_generator_and_evaluator(controller, generator, e
 
 def test_settings_only_change_on_start_page(controller):
     _start_interview(controller)
-    controller.update_settings(1, 1, 1, AnswerLength.SHORT)
-    assert controller.state.settings == InterviewSettings(2, 2, 1, AnswerLength.STANDARD)
+    _set(controller, 1, 1, 1, AnswerLength.SHORT)
+    assert controller.state.settings == _settings(2, 2, 1, AnswerLength.STANDARD)
+
+
+def test_code_review_questions_are_part_of_hard_skills(controller, generator):
+    _set(controller, 0, 3, 1, AnswerLength.STANDARD, code_review=2)
+    assert controller.question_count == 4  # code reviews don't add questions
+    _start_interview(controller)
+    questions = controller.state.interviewer.questions
+    assert [q.category for q in questions] == [QuestionCategory.HARD, QuestionCategory.CODE_REVIEW,
+                                               QuestionCategory.CODE_REVIEW, QuestionCategory.SOFT]
+    assert questions[1].snippet.code == "x = 1"
+
+
+def test_fewer_hard_skill_questions_lower_code_review(controller):
+    _set(controller, 0, 5, 0, AnswerLength.STANDARD, code_review=4)
+    _set(controller, 0, 2, 0, AnswerLength.STANDARD, code_review=4)
+    assert controller.state.settings.code_review_questions == 2
+    _set(controller, 0, 0, 1, AnswerLength.STANDARD, code_review=4)
+    assert controller.state.settings.code_review_questions == 0
+
+
+def test_super_easy_interview_is_answered_by_choosing(controller):
+    _set(controller, 0, 1, 1, AnswerLength.SUPER_EASY)
+    _start_interview(controller)
+    controller.go_next([])  # nothing chosen
+    assert controller.pop_notice() == Message("question.no_option")
+    controller.go_next([0])
+    controller.go_back(None)  # back to question 1, nothing chosen on question 2
+    questions = controller.state.interviewer.questions
+    assert questions[0].answer == [0] and questions[1].answer == []
+    controller.go_next([1])
+    controller.go_next([2])
+    assert controller.state.stage == Stage.EVALUATING
+    assert [q.answer for q in questions] == [[1], [2]]
 
 
 def test_start_without_questions_stays_with_error(controller, generator):
-    controller.update_settings(5, 0, 0, AnswerLength.STANDARD)  # CV questions, but no CV
+    _set(controller, 5, 0, 0, AnswerLength.STANDARD)  # CV questions, but no CV
     assert controller.start("Dev") is False
     assert controller.state.stage == Stage.START
     assert controller.state.error == Message("start.no_questions")

@@ -10,7 +10,7 @@ from interview.errors import (
 )
 from interview.i18n import Message, translate
 from interview.models import (
-    AnswerLength, CandidateProfile, InterviewSettings, JobUrl, Language, Mistake, Position, QuestionCategory, QuestionText,
+    AnswerLength, CandidateProfile, CodeSnippet, InterviewSettings, JobUrl, Language, Mistake, Position, QuestionCategory, QuestionChoice, QuestionText,
     Skill,
 )
 from interview.services import (
@@ -148,6 +148,30 @@ def test_evaluate_all_keeps_order_and_totals():
     assert AnswerEvaluator(connector=FakeConnector()).evaluate_all([], Position()).evaluations == []
 
 
+@pytest.mark.parametrize("answer, score, verdict", [
+    ([1], 10, "evaluation.choice_correct"), ([0], 0, "evaluation.choice_wrong")])
+def test_evaluator_scores_single_choice_without_llm(answer, score, verdict):
+    connector = FakeConnector(reply=EVAL_REPLY)
+    question = QuestionChoice("Q?", ["a", "b", "c"], [1], explanation="Because b.")
+    question.set_answer(answer)
+    ev = AnswerEvaluator(connector=connector).evaluate(question, Position(), Language.GERMAN)
+    assert ev.score == score and connector.calls == []
+    assert ev.comment == translate("de", verdict) + " Because b."
+    assert ev.expected_answer == (None if score == 10 else "• b")
+
+
+def test_evaluator_code_review_prompt_has_code_and_planted_issues():
+    connector = FakeConnector(reply=EVAL_REPLY)
+    question = QuestionText("What is wrong?", answer="eval is unsafe", category=QuestionCategory.CODE_REVIEW,
+                            snippet=CodeSnippet("eval(x)", "python"), reference=["eval on user input"])
+    AnswerEvaluator(connector=connector).evaluate(question, Position(name="Dev"))
+    user = connector.calls[0]["user"]
+    assert "Question kind: code review" in user
+    assert "Code shown to the candidate (python):\n<<<CODE\neval(x)\nCODE>>>" in user
+    assert "- eval on user input" in user
+    assert user.index("CODE>>>") < user.index("<<<ANSWER")
+
+
 # ---------- QuestionGenerator ----------
 
 @pytest.fixture
@@ -211,6 +235,49 @@ def test_generator_retry_can_succeed(prompt_file):
     generator = QuestionGenerator(connector, instructions_file=prompt_file)
     settings = InterviewSettings(hard_questions=1, soft_questions=0)
     assert [q.text for q in generator.generate(Position(), settings=settings)] == ["H?"]
+
+
+def test_generator_code_review_keeps_code_and_issues(prompt_file):
+    code = "def f(x):\r\n\tif x == None:  \n\t\treturn eval(x)\n\n"
+    connector = FakeConnector(_gen_reply(
+        hard=["H?"],
+        code_review=[{"question": "No code here"},
+                     {"question": "What would you change?", "language": "python", "code": code,
+                      "issues": ["eval on input", "== None"]}]))
+    generator = QuestionGenerator(connector, instructions_file=prompt_file)
+    settings = InterviewSettings(hard_questions=2, code_review_questions=1, soft_questions=0)
+
+    questions = generator.generate(Position(name="Dev"), settings=settings)
+
+    assert [q.category for q in questions] == [QuestionCategory.HARD, QuestionCategory.CODE_REVIEW]
+    review = questions[1]
+    assert review.snippet == CodeSnippet("def f(x):\n    if x == None:\n        return eval(x)", "python")
+    assert review.reference == ["eval on input", "== None"]
+    assert '1 hard-skill questions ("hard"), 1 code-review questions ("code_review")' in connector.calls[0]["user"]
+    assert "free-text format" in connector.calls[0]["user"]
+
+
+def test_generator_super_easy_builds_choice_questions_and_drops_broken_ones(prompt_file):
+    good_single = {"question": "Q1?", "options": ["a", "b", "c"], "correct": [1], "explanation": "b it is."}
+    good_multi = {"question": "Q2?", "options": ["a", "b", "c"], "correct": [0, 2], "multiple": True}
+    broken = [
+        "plain string",
+        {"question": "Q?", "options": ["a", "b"], "correct": [5]},  # index out of range
+        {"question": "Q?", "options": ["a", "A"], "correct": [0]},  # duplicate options
+        {"question": "Q?", "options": ["a", ""], "correct": [0]},  # empty option
+        {"question": "Q?", "options": ["a", "b"], "correct": [True]},  # bool is not an index
+        {"question": "Q?", "options": ["a", "b", "c"], "correct": []},
+    ]
+    connector = FakeConnector(_gen_reply(hard=broken + [good_single, good_multi]))
+    generator = QuestionGenerator(connector, instructions_file=prompt_file)
+    settings = InterviewSettings(hard_questions=2, soft_questions=0, answer_length=AnswerLength.SUPER_EASY)
+
+    first, second = generator.generate(Position(), settings=settings)
+
+    assert isinstance(first, QuestionChoice) and isinstance(second, QuestionChoice)
+    assert (first.options, first.correct, first.multiple, first.explanation) == (["a", "b", "c"], [1], False, "b it is.")
+    assert (second.correct, second.multiple) == ([0, 2], True)
+    assert "multiple-choice format" in connector.calls[0]["user"]
 
 
 def test_generator_refuses_no_questions(prompt_file):

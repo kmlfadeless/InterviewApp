@@ -3,7 +3,7 @@ import streamlit as st
 from interview.controllers import InterviewController
 from interview.views.components import render_evaluation_box, score_card
 from interview.views.components.evaluation_box import CSS as EVALUATION_CSS
-from interview.views.question_view import position_title
+from interview.views.question_view import position_title, show_code
 
 
 def render(controller: InterviewController) -> None:
@@ -15,6 +15,7 @@ def render(controller: InterviewController) -> None:
     for i, ev in enumerate(result.evaluations):
         with st.container(border=True):
             st.markdown(f"**{i + 1}. {ev.question.text}**")
+            show_code(ev.question)
             st.caption(t("results.your_answer"))
             st.text(ev.question.answer_as_text())  # typed by the candidate: shown as plain text
             st.html(render_evaluation_box(ev, t))

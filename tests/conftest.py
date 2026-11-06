@@ -6,8 +6,8 @@ import pytest
 
 from interview.errors import CvMatchError
 from interview.models import (
-    AnswerLength, CandidateProfile, CvMatch, Evaluation, InterviewResult, InterviewSettings, Language, Position, QuestionCategory,
-    QuestionText, Skill,
+    AnswerLength, CandidateProfile, CodeSnippet, CvMatch, Evaluation, InterviewResult, InterviewSettings, Language, Position, QuestionCategory,
+    QuestionChoice, QuestionText, Skill,
 )
 
 
@@ -28,7 +28,8 @@ class FakeConnector:
 
 class FakeGenerator:
     """Stands in for `QuestionGenerator` in controller tests: as many questions per category as the settings say,
-    "CV question 1?"… about the CV first, then "Question 1?"… (hard skills, then soft skills)."""
+    "CV question 1?"… about the CV first, then "Question 1?"… (hard skills, code review, soft skills). Code-review
+    questions come with code; in the super-easy mode every question is a single-choice question (option "A" right)."""
 
     def __init__(self, error: Optional[Exception] = None):
         self.error = error
@@ -39,12 +40,22 @@ class FakeGenerator:
         self.calls.append((position, language, profile, settings))
         if self.error:
             raise self.error
-        counts = (settings or InterviewSettings()).counts(has_cv=profile is not None)
-        cv = [QuestionText(f"CV question {i + 1}?", category=QuestionCategory.CV)
-              for i in range(counts.get(QuestionCategory.CV, 0))]
-        other = [category for category in (QuestionCategory.HARD, QuestionCategory.SOFT)
-                 for _ in range(counts.get(category, 0))]
-        return cv + [QuestionText(f"Question {i + 1}?", category=category) for i, category in enumerate(other)]
+        settings = settings or InterviewSettings()
+        counts = settings.counts(has_cv=profile is not None)
+        questions, number = [], 0
+        for category, count in counts.items():
+            for i in range(count):
+                if category == QuestionCategory.CV:
+                    text = f"CV question {i + 1}?"
+                else:
+                    number += 1
+                    text = f"Question {number}?"
+                snippet = CodeSnippet("x = 1", "python") if category == QuestionCategory.CODE_REVIEW else None
+                if settings.answer_length.is_choice:
+                    questions.append(QuestionChoice(text, ["A", "B", "C"], [0], category=category, snippet=snippet))
+                else:
+                    questions.append(QuestionText(text, category=category, snippet=snippet))
+        return questions
 
 
 class FakeEvaluator:

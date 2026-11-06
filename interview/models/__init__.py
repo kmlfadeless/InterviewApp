@@ -6,9 +6,9 @@ from interview.models.interviewer import Interviewer
 from interview.models.job_url import JobUrl
 from interview.models.language import Language
 from interview.models.position import Position
-from interview.models.question import QuestionAbstract, QuestionCategory, QuestionText
+from interview.models.question import CodeSnippet, QuestionAbstract, QuestionCategory, QuestionChoice, QuestionText
 
 __all__ = [
-    "AnswerLength", "CandidateProfile", "CvMatch", "Evaluation", "InterviewResult", "InterviewSettings", "Interviewer", "JobUrl", "Language", "Mistake", "Position",
-    "QuestionAbstract", "QuestionCategory", "QuestionText", "Skill",
+    "AnswerLength", "CandidateProfile", "CodeSnippet", "CvMatch", "Evaluation", "InterviewResult", "InterviewSettings", "Interviewer", "JobUrl", "Language", "Mistake", "Position",
+    "QuestionAbstract", "QuestionCategory", "QuestionChoice", "QuestionText", "Skill",
 ]

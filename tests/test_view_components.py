@@ -132,3 +132,11 @@ def test_evaluation_box_minimal_and_unevaluated():
     assert "10/10" in good and "Mistakes" not in good and "proper answer" not in good
     failed = render_evaluation_box(Evaluation(QuestionText("Q"), None, "Could not"), _t)
     assert "–/10" in failed and "#f3f4f6" in failed
+
+
+def test_escape_markdown_can_keep_inline_code():
+    from interview.views.components import escape_markdown
+    assert escape_markdown("a_b `x_y`") == "a\\_b \\`x\\_y\\`"
+    assert escape_markdown("**a_b** uses `__len__` and `x*y`", keep_code=True) == \
+        "\\*\\*a\\_b\\*\\* uses `__len__` and `x*y`"
+    assert escape_markdown("unclosed `tick_", keep_code=True) == "unclosed \\`tick\\_"

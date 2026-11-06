@@ -244,11 +244,14 @@ class InterviewController:
 
     # ---------- settings ----------
 
-    def update_settings(self, cv_questions: int, hard_questions: int, soft_questions: int,
+    def update_settings(self, cv_questions: int, hard_questions: int, code_review_questions: int, soft_questions: int,
                         answer_length: AnswerLength) -> None:
-        """The start-page sliders (start page only); counts are clamped to 0..`InterviewSettings.MAX_PER_CATEGORY`."""
+        """The start-page sliders (start page only). Counts are clamped to 0..`InterviewSettings.MAX_PER_CATEGORY`, and
+        code-review questions to the hard-skill questions they are part of (fewer hard skills lower them too)."""
         if self.state.stage == Stage.START:
-            self.state.settings = InterviewSettings(cv_questions, hard_questions, soft_questions, answer_length)
+            self.state.settings = InterviewSettings(
+                cv_questions=cv_questions, hard_questions=hard_questions, code_review_questions=code_review_questions,
+                soft_questions=soft_questions, answer_length=answer_length)
 
     # ---------- start ----------
 

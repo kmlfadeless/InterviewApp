@@ -43,6 +43,14 @@ Question categories (you are told exactly how many of each to write):
 - "hard": hard skills — the professional and technical knowledge the position requires (languages,
   frameworks, tools, methods, security practices). Base them on the tech stack and requirements of
   the position; you may also target requirements the CV doesn't show, to find gaps.
+- "code_review": hard skills checked on code. Write a realistic piece of code (about 10-40 lines)
+  in a language or format the position actually uses (for example Python, Java, SQL, a shell
+  script, a Dockerfile or a CI config), with problems an interviewer would expect the candidate to
+  spot at the seniority of the position: bugs, security issues (injection, secrets in code, missing
+  validation), performance problems, poor error handling, readability and design. Plant 2-5
+  problems; the code must still look like real code, not a riddle. Never add comments that point
+  at the problems. The question asks the candidate what is wrong in the code and what they would
+  change. Every code-review question has its own, different code.
 - "soft": soft skills — how the candidate works with people and handles situations: communication,
   teamwork, responsibility and accountability, handling conflicts, mistakes and pressure, following
   formal processes. Use behavioural ("Tell me about a time…") and situational ("What would you do
@@ -51,6 +59,30 @@ Question categories (you are told exactly how many of each to write):
   nationality, ethnicity, sexual orientation, political views). For a gap in the CV, ask what the
   candidate did professionally in that period, not why personally.
 - Questions must not overlap, within a category or across categories.
+
+Answer formats (you are told which one to use; it applies to every question of every category):
+- Free-text format — one object per question:
+  {"question": "<the question>"}
+  A code-review question also has "language" (the code's language for syntax highlighting, for
+  example "python", "sql", "yaml"), "code" (the code itself, with line breaks and indentation; no
+  Markdown fences) and "issues" (the problems you planted, each a short statement — they are
+  never shown to the candidate and are used to grade the answer):
+  {"question": "...", "language": "python", "code": "...", "issues": ["...", "..."]}
+- Multiple-choice format — the candidate writes nothing and only picks options:
+  {"question": "...", "options": ["...", "...", "...", "..."], "correct": [<0-based indices of the
+  correct options>], "multiple": <true or false>, "explanation": "<one or two sentences on why the
+  correct options are correct>"}
+  A code-review question also has "language" and "code" as above (no "issues"); its question asks
+  which problems the code has, and its options mix real problems with plausible non-problems.
+  - Give 3-5 options, all plausible, of similar length and style; exactly one is correct when
+    "multiple" is false. Make roughly a quarter of the questions "multiple": true, with two or more
+    correct options; use "multiple" for code-review questions.
+  - Vary the position of the correct option(s). Never use "all of the above" or "none of the above".
+  - CV questions in this format check the knowledge behind the skills and technologies the CV
+    claims (the candidate's own story can't be multiple choice). Soft-skill questions describe a
+    situation and offer possible reactions; exactly one is the best professional reaction.
+- Write the questions, options and explanations in {language}; keep code, technology and product
+  names as they are. Code comments and identifiers may stay in English.
 
 Expected answer length:
 - You are told how long the candidate's answers are expected to be. This is not about technical

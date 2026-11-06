@@ -14,16 +14,22 @@ nothing from the other layers; only views import Streamlit (the controller just 
 dict-like store).
 
 - The controller never touches widgets; views pass raw input values in.
-- New question type: subclass `QuestionAbstract` and add a branch in `question_view._answer_input()`.
+- New question type: subclass `QuestionAbstract` and add a branch in `question_view._answer_input()` (it returns a
+  reader of the raw answer for the Back/Next callbacks). Types: `QuestionText` (free text) and `QuestionChoice`
+  (options, `correct` indices, `multiple` → checkboxes else radio; answer = sorted index list; scored locally by
+  `QuestionChoice.score`, partial credit for multiple). Any question may carry a `CodeSnippet` (`snippet`, shown with
+  `st.code`) and hidden `reference` points for the evaluator (planted code-review issues).
 - LLM prompts live in `prompts/*.md`, not in code.
 - Interview settings (start page sliders → `controller.update_settings`, kept on restart): `InterviewSettings` holds
-  how many questions about the CV / hard skills / soft skills (0–`MAX_PER_CATEGORY` = 20 each) and the
-  `AnswerLength` (short/standard/detailed: how much the candidate must write, not technical difficulty; its
-  `prompt_hint` goes to both the generator and the evaluator). CV questions only count when a CV was analysed;
-  with 0 questions in total Start is disabled.
+  how many questions about the CV / hard skills / soft skills (0–`MAX_PER_CATEGORY` = 20 each), how many of the hard
+  skill questions are code reviews (`code_review_questions` ≤ `hard_questions`, clamped when hard skills go down; they
+  don't add to the total) and the `AnswerLength` (super_easy/short/standard/detailed: answer effort, not technical
+  difficulty; its `prompt_hint` goes to the generator and the evaluator). `SUPER_EASY` (`is_choice`) makes every
+  question a `QuestionChoice`. CV questions only count when a CV was analysed; with 0 questions in total Start is disabled.
 - Questions: `QuestionGenerator.generate(position, language, profile=, settings=)` makes one LLM call returning a JSON
-  object with one list per `QuestionCategory` (`cv`, `hard`, `soft`); questions come back in that order, tagged with
-  their category (one retry when a category comes back short).
+  object with one list of question objects per `QuestionCategory` (`cv`, `hard`, `code_review`, `soft`; free-text or
+  multiple-choice format, see `interviewer_system.md`); questions come back in that order, tagged with their category.
+  Malformed questions are dropped (one retry when a category comes back short).
 - Optional CV (PDF): `CvAnalyzer` (`pdf_text.extract_pdf_text` locally via `pypdf`, then one LLM call) builds a
   `CandidateProfile` (skills + levels, tech stack, red flags — no questions). The profile goes to the generator,
   which writes the CV questions from it and tailors the others to the candidate.
@@ -38,7 +44,8 @@ dict-like store).
   last question (stage `EVALUATING`, behind the loading overlay). Criteria: relevance, correctness, depth (relative to
   the chosen answer length). It returns a 0–10 score, an explanation, `Mistake`s (wrong/correct) and an expected answer
   for weak ones. CV and soft-skill questions (`QuestionAbstract.category`) are judged for technical correctness and HR
-  plausibility. The answer `test` gets a random score
+  plausibility; code reviews get the code and the planted issues. `QuestionChoice` answers get no LLM call (verdict +
+  the explanation written with the question; the correct options as the expected answer). The answer `test` gets a random score
   with no LLM call. A failed evaluation has `score=None` and is left out of `InterviewResult.total`/`max_total` (10 per
   evaluated answer). The score card's bands are percentages of that maximum.
 - `WebPageFetcher` blocks private/loopback hosts on every request, including redirects (SSRF guard for pasted

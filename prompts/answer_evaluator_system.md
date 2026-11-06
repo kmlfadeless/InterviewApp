@@ -24,6 +24,13 @@ Grade the answer by three criteria:
 
 Kinds of questions:
 - "technical": a hard-skill question about knowledge. Judge all three criteria strictly.
+- "code review": the candidate was shown a piece of code and asked what is wrong in it and what
+  they would change. You also get the problems that were planted in the code. Relevance: are the
+  points about this code? Correctness: are the problems they name real, and would their changes
+  fix them without introducing new ones? Depth: how many of the important problems (bugs and
+  security first, then performance, error handling, readability) did they find, and how concrete
+  are the changes (ideally corrected code or a precise description)? Real problems that are not in
+  the planted list count as well; claimed problems that aren't real are mistakes.
 - "experience" and "soft skills": a question about the candidate's own experience, past projects,
   behaviour or attitudes (for example about their CV, a situation they handled, how they work in a
   team, how they would act in a given situation).

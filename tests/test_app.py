@@ -10,6 +10,7 @@ from streamlit.testing.v1 import AppTest
 from interview.controllers import Stage
 from interview.models import AnswerLength, InterviewSettings, Language, Position
 
+from interview.views.start_view import _SETTING_KEYS
 from tests.conftest import make_pdf
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
@@ -54,8 +55,7 @@ def _pin_stale_settings(at):
     sliders as stale elements (a browser drops them). Their widget state is gone, and AppTest reads it when sending
     the next run: pin their values so it doesn't have to."""
     settings = _state(at).settings
-    values = {"cv_questions_slider": settings.cv_questions, "hard_questions_slider": settings.hard_questions,
-              "soft_questions_slider": settings.soft_questions, "answer_length_slider": settings.answer_length}
+    values = {key: getattr(settings, name) for name, key in _SETTING_KEYS.items()}
     for widget in list(at.slider) + list(at.select_slider):
         if widget.key in values:
             widget.set_value(values[widget.key])
@@ -166,7 +166,8 @@ def test_settings_sliders_change_the_interview(at, llm):
     at.slider(key="soft_questions_slider").set_value(1)
     at.select_slider(key="answer_length_slider").set_value(AnswerLength.SHORT).run()
     assert not at.exception
-    assert _state(at).settings == InterviewSettings(DEFAULTS.cv_questions, 1, 1, AnswerLength.SHORT)
+    assert _state(at).settings == InterviewSettings(cv_questions=DEFAULTS.cv_questions, hard_questions=1,
+                                                    soft_questions=1, answer_length=AnswerLength.SHORT)
     assert "You will get 2 interview questions" in at.markdown[0].value
     assert any(c.value == "A few sentences per answer." for c in at.caption)
 
@@ -174,6 +175,60 @@ def test_settings_sliders_change_the_interview(at, llm):
     assert _state(at).interviewer.count == 2
     user_prompt = llm.call_args.args[1]
     assert "1 hard-skill questions" in user_prompt and "SHORT answers" in user_prompt
+
+
+def test_code_review_slider_follows_hard_skills(at):
+    at.slider(key="hard_questions_slider").set_value(4)
+    at.slider(key="code_review_slider").set_value(3).run()
+    assert _state(at).settings.code_review_questions == 3
+    at.slider(key="hard_questions_slider").set_value(2).run()
+    assert not at.exception
+    slider = at.slider(key="code_review_slider")
+    assert slider.max == 2 and slider.value == 2
+    assert _state(at).settings.code_review_questions == 2
+    at.slider(key="hard_questions_slider").set_value(0).run()
+    assert at.slider(key="code_review_slider").disabled and at.slider(key="code_review_slider").value == 0
+
+
+CHOICE_QUESTIONS = json.dumps({
+    "hard": [{"question": "Which keyword defines a function?", "options": ["def", "func", "lambda x"],
+              "correct": [0], "multiple": False, "explanation": "def defines a function."}],
+    "code_review": [{"question": "What is wrong here?", "language": "python", "code": "def f(x):\n    return x/0",
+                     "options": ["Division by zero", "Missing docstring", "Wrong indentation"],
+                     "correct": [0, 1], "multiple": True, "explanation": "x/0 always fails; no docstring."}],
+})
+
+
+def test_super_easy_interview_with_choices_and_code_review(at, llm):
+    llm.side_effect = lambda system, user, temperature=1.0: (
+        EVALUATION if "Candidate's answer" in user else CHOICE_QUESTIONS)
+    at.slider(key="hard_questions_slider").set_value(2)
+    at.slider(key="code_review_slider").set_value(1)
+    at.slider(key="soft_questions_slider").set_value(0)
+    at.select_slider(key="answer_length_slider").set_value(AnswerLength.SUPER_EASY).run()
+    assert any(c.value == "No writing: choose the right option(s) for each question." for c in at.caption)
+    _start(at)
+    assert "multiple-choice format" in llm.call_args.args[1]
+
+    radio = at.radio(key="answer_0")
+    assert radio.options == ["def", "func", "lambda x"] and not [w for w in at.text_area if w.key == "answer_0"]
+    at.button(key="next_btn").click().run()
+    assert at.warning[0].value == "Please choose an answer before continuing."
+    at.radio(key="answer_0").set_value(0)
+    at.button(key="next_btn").click().run()
+
+    assert at.code[0].value == "def f(x):\n    return x/0"
+    at.checkbox(key="answer_1_0").check()
+    at.checkbox(key="answer_1_2").check()
+    at.button(key="next_btn").click().run()
+    if _state(at).stage == Stage.EVALUATING:
+        at.run()
+    assert not at.exception
+
+    result = _state(at).result
+    assert [e.score for e in result.evaluations] == [10, 0]  # one right, one wrong: 1 - 1 of 2 correct
+    assert result.evaluations[1].comment.startswith("Not correct.")
+    assert not [c for c in llm.call_args_list if "Candidate's answer" in c.args[1]]  # scored without the LLM
 
 
 def test_no_questions_disables_start(at):

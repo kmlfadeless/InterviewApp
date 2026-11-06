@@ -35,10 +35,18 @@ clicking Start doesn't wait for it): `needs_cv_match(name)` → `loading_overlay
 
 ## Interview settings (start page)
 
-`_settings` renders the `settings` container (below the CV match, above Start): three `st.slider`s
-(`cv_questions_slider` — disabled without an analysed CV —, `hard_questions_slider`, `soft_questions_slider`) and an
-`st.select_slider` (`answer_length_slider`, options `AnswerLength`). They report through one `on_change` callback
-(`update_settings`), so the question count in the intro is current in the same run. The select slider's labels are
-computed up front because Streamlit may call `format_func` outside the script run. In AppTest the settings sliders stay
-in the tree as stale elements after Start (see `_pin_stale_settings` in `tests/test_app.py`). The question page sizes
-the answer box by the answer length.
+`_settings` renders the `settings` container (below the CV match, above Start): `st.slider`s (`cv_questions_slider`
+— disabled without an analysed CV —, `hard_questions_slider`, `code_review_slider`, `soft_questions_slider`) and an
+`st.select_slider` (`answer_length_slider`, options `AnswerLength`). `_SETTING_KEYS` maps `update_settings` arguments
+to widget keys. They report through one `on_change` callback, so the question count in the intro is current in the same
+run. `code_review_slider` goes up to the hard-skill count (disabled at 0; a slider needs max > min): the callback writes
+the clamped value back into its widget state when hard skills go down. The select slider's labels are computed up
+front because Streamlit may call `format_func` outside the script run. In AppTest the settings sliders stay in the
+tree as stale elements after Start (see `_pin_stale_settings` in `tests/test_app.py`).
+
+## Question page
+
+Code (`question.snippet`) is shown with `st.code` (also on the results page, `show_code`). Free text: `st.text_area`
+sized by the answer length. Choice: `st.radio` (key `answer_<i>`) or one `st.checkbox` per option (`answer_<i>_<j>`)
+for `multiple`; option labels are LLM text, escaped with `escape_markdown(..., keep_code=True)` so inline code stays
+code. Re-fetch AppTest widgets after each run (a handle from the previous tree doesn't send its value).

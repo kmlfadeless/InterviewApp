@@ -4,7 +4,7 @@ from interview.errors import InvalidJobUrlError
 from interview.i18n import Message
 from interview.models import (
     AnswerLength, Evaluation, InterviewResult, InterviewSettings, Interviewer, JobUrl, Language, Position, QuestionCategory,
-    QuestionText,
+    QuestionChoice, QuestionText,
 )
 from interview.models.language import render_prompt
 
@@ -213,3 +213,45 @@ def test_interview_result_empty_has_no_percent():
     result = InterviewResult([])
     assert result.total == 0 and result.max_total == 0
     assert result.percent is None
+
+
+def test_interview_settings_code_review_is_part_of_hard_skills():
+    settings = InterviewSettings(hard_questions=3, code_review_questions=5, soft_questions=1)
+    assert settings.code_review_questions == 3
+    assert settings.counts(has_cv=False) == {QuestionCategory.CODE_REVIEW: 3, QuestionCategory.SOFT: 1}
+    assert settings.total(has_cv=False) == 4
+    assert InterviewSettings(hard_questions=4, code_review_questions=1).counts(has_cv=False)[QuestionCategory.HARD] == 3
+
+
+def test_super_easy_is_the_only_choice_level():
+    assert [length for length in AnswerLength if length.is_choice] == [AnswerLength.SUPER_EASY]
+    assert list(AnswerLength)[0] is AnswerLength.SUPER_EASY  # least effort first on the slider
+
+
+@pytest.mark.parametrize("kwargs", [
+    dict(options=["a"], correct=[0]),  # too few options
+    dict(options=["a", "b"], correct=[2]),
+    dict(options=["a", "b"], correct=[]),
+    dict(options=["a", "b", "c"], correct=[0, 1]),  # several correct, but single choice
+])
+def test_choice_question_rejects_inconsistent_data(kwargs):
+    with pytest.raises(ValueError):
+        QuestionChoice("Q?", **kwargs)
+
+
+def test_choice_question_validation_and_answer_text():
+    single = QuestionChoice("Q?", ["a", "b", "c"], [2])
+    assert single.validate([]) == Message("question.no_option")
+    assert single.validate([0, 1]) == Message("question.no_option")
+    assert single.validate([1]) is None and single.validate(1) is None
+    single.set_answer([2, 2, 7, True, "x"])
+    assert single.answer == [2] and single.answer_as_text() == "c" and single.is_answered
+    assert single.correct_options == ["c"]
+
+
+@pytest.mark.parametrize("answer, score", [
+    ([0, 2], 10), ([0], 5), ([0, 1], 0), ([0, 1, 2], 5), ([1], 0), ([0, 1, 2, 3], 0)])  # selecting everything gives nothing
+def test_multiple_choice_partial_scores(answer, score):
+    question = QuestionChoice("Q?", ["a", "b", "c", "d"], [0, 2], multiple=True)
+    question.set_answer(answer)
+    assert question.score(10) == score
