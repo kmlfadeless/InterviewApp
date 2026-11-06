@@ -8,7 +8,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from interview.controllers import Stage
-from interview.models import AnswerLength, InterviewSettings, Language, LlmModel, Position
+from interview.models import Advice, AnswerLength, InterviewSettings, InterviewSummary, Language, LlmModel, Position
 from interview.services import OpenRouterConnector, WebPage, WebPageFetcher
 from interview.views.start_view import _SETTING_KEYS
 from tests.conftest import make_pdf
@@ -35,8 +35,31 @@ EVALUATION = json.dumps(
 )
 
 
+SUMMARY = json.dumps(
+    {
+        "overview": "A solid start with gaps in depth.",
+        "strengths": ["Clear structure"],
+        "problems": [{"title": "Answers stay theoretical", "advice": "Add one example from your own work."}],
+        "fit": "Fits the backend part well.",
+        "fit_improvements": ["Learn `asyncio`."],
+        "other_positions": [{"title": "QA Automation Engineer", "advice": "Uses your testing experience."}],
+    }
+)
+SUMMARY_PREFIX = "Summarise this practice job interview"
+
+
+def _summary_calls(llm):
+    return [c for c in llm.call_args_list if c.args[1].startswith(SUMMARY_PREFIX)]
+
+
+def _evaluation_calls(llm):
+    return [c for c in llm.call_args_list if "Candidate's answer" in c.args[1] and c not in _summary_calls(llm)]
+
+
 def _reply(system, user, temperature=1.0):
-    """Evaluation calls get an evaluation, everything else the question list."""
+    """Summary calls get a summary, evaluation calls an evaluation, everything else the question list."""
+    if user.startswith(SUMMARY_PREFIX):
+        return SUMMARY
     return EVALUATION if "Candidate's answer" in user else QUESTIONS
 
 
@@ -105,8 +128,12 @@ def test_full_interview_flow(at, llm):
     assert evaluations[0].comment.startswith("Test answer")
     assert all(e.score == 6 and e.comment == "Partly right." for e in evaluations[1:])
     assert state.result.max_total == 10 * COUNT
-    evaluation_calls = [c for c in llm.call_args_list if "Candidate's answer" in c.args[1]]
-    assert len(evaluation_calls) == COUNT - 1  # no LLM call for the "test" answer
+    assert len(_evaluation_calls(llm)) == COUNT - 1  # no LLM call for the "test" answer
+    assert len(_summary_calls(llm)) == 1
+    assert any(m.value.startswith("A solid start with gaps in depth") for m in at.markdown)
+    assert any(h.value == "Summary and advice" for h in at.header)
+    assert any("QA Automation Engineer" in m.value for m in at.markdown)
+    assert not any(s.value == "Your experience and this position" for s in at.subheader)  # no CV: no comparison
 
     at.button(key="restart_btn").click().run()
     assert _state(at).stage == Stage.START
@@ -289,7 +316,7 @@ def test_super_easy_interview_with_choices_and_code_review(at, llm):
     result = _state(at).result
     assert [e.score for e in result.evaluations] == [10, 0]  # one right, one wrong: 1 - 1 of 2 correct
     assert result.evaluations[1].comment.startswith("Not correct.")
-    assert not [c for c in llm.call_args_list if "Candidate's answer" in c.args[1]]  # scored without the LLM
+    assert not _evaluation_calls(llm)  # scored without the LLM
 
 
 def test_no_questions_disables_start(at):
@@ -387,6 +414,7 @@ DETECTION_REPLY = json.dumps({"status": "found", "title": "Backend Developer", "
 def _step(user):
     """Which step of the app an LLM request belongs to, judged from its user prompt."""
     for prefix, step in (
+        (SUMMARY_PREFIX, "summary"),
         ("URL:", "job link"),
         ("CV text:", "CV analysis"),
         ("Rate how well this CV matches", "CV match"),
@@ -398,7 +426,8 @@ def _step(user):
 
 @pytest.mark.parametrize("model", list(LlmModel))
 def test_chosen_model_is_used_by_every_llm_step(model):
-    """Every request to OpenRouter — job link, CV analysis, CV match, questions, evaluation — goes to the chosen model."""
+    """Every request to OpenRouter — job link, CV analysis, CV match, questions, evaluation, summary — goes to the
+    chosen model."""
     calls = []  # (step, model of the connector the request went through)
     replies = {
         "job link": DETECTION_REPLY,
@@ -406,6 +435,7 @@ def test_chosen_model_is_used_by_every_llm_step(model):
         "CV match": MATCH_REPLY,
         "questions": QUESTIONS,
         "evaluation": EVALUATION,
+        "summary": SUMMARY,
     }
 
     def reply(self, system, user, temperature=1.0):
@@ -446,3 +476,59 @@ def test_chosen_model_is_used_by_every_llm_step(model):
 
     assert {step for step, _ in calls} == set(replies)  # every LLM step ran...
     assert {used for _, used in calls} == {model.value}  # ...and each request went to the chosen model
+
+
+def test_failed_summary_shows_warning_and_can_be_retried(at, llm):
+    def failing(system, user, temperature=1.0):
+        if user.startswith(SUMMARY_PREFIX):
+            raise RuntimeError("API down")
+        return _reply(system, user, temperature)
+
+    llm.side_effect = failing
+    _start(at)
+    while _state(at).stage == Stage.QUESTION:
+        i = _state(at).interviewer.index
+        at.text_area(key=f"answer_{i}").input(f"Answer {i}")
+        at.button(key="next_btn").click().run()
+    if _state(at).stage == Stage.EVALUATING:
+        at.run()
+    assert not at.exception
+    assert _state(at).summary is None and _state(at).result.total > 0  # the scores are still there
+    assert any("Could not write the summary right now (API down)" in w.value for w in at.warning)
+
+    llm.side_effect = _reply
+    at.button(key="summary_retry_btn").click().run()
+    assert _state(at).summary.overview == "A solid start with gaps in depth."
+    assert not at.warning
+
+
+def test_summary_with_cv_comparison_is_rendered(at, llm):
+    _start(at)
+    while _state(at).stage == Stage.QUESTION:
+        i = _state(at).interviewer.index
+        at.text_area(key=f"answer_{i}").input(f"Answer {i}")
+        at.button(key="next_btn").click().run()
+    if _state(at).stage == Stage.EVALUATING:
+        at.run()
+    _state(at).summary = InterviewSummary(
+        language=Language.ENGLISH,
+        overview="Overview *text*",
+        strengths=["Clear structure"],
+        problems=[Advice("No examples", "Describe a real project.")],
+        fit="Your Django experience matches.",
+        fit_improvements=["Learn `asyncio`."],
+        other_positions=[Advice("QA Engineer", "Uses your testing background.")],
+    )
+    at.run()
+    assert not at.exception
+    subheaders = [h.value for h in at.subheader]
+    assert subheaders[-4:] == [
+        "What went well",
+        "Common problems and how to fix them",
+        "Your experience and this position",
+        "Positions that may also suit you",
+    ]
+    markdown = [m.value for m in at.markdown]
+    assert r"Overview \*text\*" in markdown  # LLM text is escaped
+    assert any("`asyncio`" in m for m in markdown)  # inline code stays code
+    assert any("**To become a better fit**" in m for m in markdown)

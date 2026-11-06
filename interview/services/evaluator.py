@@ -123,7 +123,7 @@ class AnswerEvaluator:
         if profile:
             parts.append(profile.describe())
         parts += [
-            f"Question kind: {_KINDS[question.category]}",
+            f"Question kind: {describe_kind(question)}",
             f"Expected answer length: {answer_length.prompt_hint}",
             f"Question:\n{question.text}",
         ]
@@ -179,6 +179,13 @@ _KINDS = {
     QuestionCategory.CODE_REVIEW: "code review (what is wrong in the shown code and what the candidate would change)",
     QuestionCategory.SOFT: "soft skills (behaviour, communication, teamwork, responsibility)",
 }
+
+
+def describe_kind(question: QuestionAbstract) -> str:
+    """The kind of question as the LLM prompts name it."""
+    if isinstance(question, QuestionChoice):
+        return f"multiple choice, {_KINDS[question.category]}"
+    return _KINDS[question.category]
 
 
 def _text(value: Any, max_length: int) -> Optional[str]:

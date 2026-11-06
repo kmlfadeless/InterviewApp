@@ -95,6 +95,15 @@
   "results.overall": "Overall score",
   "results.your_answer": "Your answer",
   "results.not_evaluated": "{count} answer(s) could not be evaluated and are not counted in the overall score.",
+  "results.summary_title": "Summary and advice",
+  "results.summary_making_title": "Preparing your feedback",
+  "results.summary_making_message": "Looking for patterns in your answers and writing advice…",
+  "results.strengths": "What went well",
+  "results.problems": "Common problems and how to fix them",
+  "results.fit": "Your experience and this position",
+  "results.fit_improvements": "To become a better fit",
+  "results.other_positions": "Positions that may also suit you",
+  "results.summary_retry": "Try again",
   "results.again": "Start interview again",
   "evaluation.test_comment": "Test answer: the score was chosen at random, the answer was not evaluated.",
   "evaluation.failed": "This answer could not be evaluated right now (the AI service didn't respond properly). It is not counted in the overall score.",
@@ -141,5 +150,6 @@
   "error.cv_no_text": "No text was found in the PDF — it may be a scanned image. Please upload a PDF with selectable text.",
   "error.cv_not_a_cv": "This document doesn't look like a CV. Please upload your CV.",
   "error.cv_analysis_failed": "Could not analyse the CV right now ({detail}). Please try again.",
-  "error.cv_match_failed": "Could not compare your CV with the position right now ({detail})."
+  "error.cv_match_failed": "Could not compare your CV with the position right now ({detail}).",
+  "error.summary_failed": "Could not write the summary right now ({detail}). Your scores are not affected."
 }

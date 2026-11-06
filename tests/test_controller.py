@@ -1,11 +1,19 @@
 import pytest
 
 from interview.controllers import AppState, InterviewController, Stage
-from interview.errors import CvAnalysisError, CvMatchError, PageUnavailableError
+from interview.errors import CvAnalysisError, CvMatchError, PageUnavailableError, SummaryError
 from interview.i18n import Message
 from interview.models import AnswerLength, InterviewSettings, Language, LlmModel, Position, QuestionCategory
 from interview.services import OpenRouterConnector, QuestionGenerator
-from tests.conftest import FakeConnector, FakeCvAnalyzer, FakeCvMatcher, FakeDetector, FakeEvaluator, FakeGenerator
+from tests.conftest import (
+    FakeConnector,
+    FakeCvAnalyzer,
+    FakeCvMatcher,
+    FakeDetector,
+    FakeEvaluator,
+    FakeGenerator,
+    FakeSummarizer,
+)
 
 
 @pytest.fixture
@@ -34,9 +42,20 @@ def cv_matcher():
 
 
 @pytest.fixture
-def controller(generator, detector, cv_analyzer, evaluator, cv_matcher):
+def summarizer():
+    return FakeSummarizer()
+
+
+@pytest.fixture
+def controller(generator, detector, cv_analyzer, evaluator, cv_matcher, summarizer):
     controller = InterviewController(
-        {}, generator=generator, detector=detector, cv_analyzer=cv_analyzer, evaluator=evaluator, cv_matcher=cv_matcher
+        {},
+        generator=generator,
+        detector=detector,
+        cv_analyzer=cv_analyzer,
+        evaluator=evaluator,
+        cv_matcher=cv_matcher,
+        summarizer=summarizer,
     )
     # 3 questions without a CV (2 hard + 1 soft), 5 with one
     _set(controller, 2, 2, 1, AnswerLength.STANDARD)
@@ -236,6 +255,65 @@ def test_restart_resets_state_but_keeps_language_and_settings(controller):
     assert controller.state.settings == settings
 
 
+# ---------- summary ----------
+
+
+def _answer_all(controller, answer="An answer"):
+    _start_interview(controller)
+    while controller.state.stage == Stage.QUESTION:
+        controller.go_next(answer)
+    controller.evaluate_answers()
+
+
+def test_summary_is_written_after_the_evaluation(controller, summarizer):
+    controller.set_language(Language.GERMAN)
+    _answer_all(controller)
+    state = controller.state
+    assert state.stage == Stage.RESULTS and state.summary_pending and summarizer.calls == []  # slow: the view runs it
+
+    controller.summarize()
+    assert not state.summary_pending
+    assert state.summary.overview == "Overview in German"
+    result, position, language, profile, answer_length = summarizer.calls[0]
+    assert result is state.result and position.name == "Python Developer"
+    assert language == Language.GERMAN and profile is None and answer_length == AnswerLength.STANDARD
+
+
+def test_summary_gets_the_cv_profile(controller, summarizer):
+    controller.submit_cv("cv.pdf", b"%PDF")
+    controller.analyze_cv()
+    _answer_all(controller)
+    controller.summarize()
+    assert summarizer.calls[0][3] is controller.state.candidate_profile
+
+
+def test_no_summary_for_test_answers_only(controller, summarizer):
+    _answer_all(controller, answer="test")
+    assert not controller.state.summary_pending
+
+
+def test_failed_summary_keeps_scores_and_can_be_retried(controller, summarizer):
+    summarizer.error = SummaryError("error.summary_failed", detail="API down")
+    _answer_all(controller)
+    controller.summarize()
+    state = controller.state
+    assert state.summary is None and state.summary_error == Message("error.summary_failed", {"detail": "API down"})
+    assert state.result.total > 0
+
+    summarizer.error = None
+    controller.retry_summary()
+    assert state.summary_error is None and state.summary_pending
+    controller.summarize()
+    assert state.summary is not None
+
+
+def test_restart_drops_the_summary(controller):
+    _answer_all(controller)
+    controller.summarize()
+    controller.restart()
+    assert controller.state.summary is None and not controller.state.summary_pending
+
+
 # ---------- LLM model ----------
 
 
@@ -247,7 +325,8 @@ def test_model_goes_to_every_connector():
     controller = InterviewController({})  # real services, each with its own (lazy, keyless) connector
     controller.set_model(LlmModel.MISTRAL)
     services = (controller.generator, controller.evaluator, controller.detector, controller.cv_analyzer)
-    assert {s.connector.model for s in services + (controller.cv_matcher,)} == {LlmModel.MISTRAL.value}
+    services += (controller.cv_matcher, controller.summarizer)
+    assert {s.connector.model for s in services} == {LlmModel.MISTRAL.value}
     # A new controller on the same store (the next Streamlit run) points its services at the stored model
     assert InterviewController(controller._store).generator.connector.model == LlmModel.MISTRAL.value
 

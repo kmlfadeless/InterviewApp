@@ -95,6 +95,15 @@
   "results.overall": "Gesamtbewertung",
   "results.your_answer": "Ihre Antwort",
   "results.not_evaluated": "{count} Antwort(en) konnten nicht bewertet werden und zählen nicht zum Gesamtergebnis.",
+  "results.summary_title": "Zusammenfassung und Empfehlungen",
+  "results.summary_making_title": "Ihr Feedback wird erstellt",
+  "results.summary_making_message": "Wir suchen Muster in Ihren Antworten und formulieren Empfehlungen…",
+  "results.strengths": "Was gut gelungen ist",
+  "results.problems": "Häufige Probleme und wie Sie sie beheben",
+  "results.fit": "Ihre Erfahrung und diese Stelle",
+  "results.fit_improvements": "So passen Sie besser zur Stelle",
+  "results.other_positions": "Stellen, die ebenfalls zu Ihnen passen könnten",
+  "results.summary_retry": "Erneut versuchen",
   "results.again": "Gespräch erneut starten",
   "evaluation.test_comment": "Testantwort: Die Punktzahl wurde zufällig gewählt, die Antwort wurde nicht bewertet.",
   "evaluation.failed": "Diese Antwort konnte gerade nicht bewertet werden (der KI-Dienst hat nicht richtig geantwortet). Sie zählt nicht zum Gesamtergebnis.",
@@ -141,5 +150,6 @@
   "error.cv_no_text": "Im PDF wurde kein Text gefunden – vielleicht ist es ein eingescanntes Bild. Bitte laden Sie ein PDF mit markierbarem Text hoch.",
   "error.cv_not_a_cv": "Dieses Dokument sieht nicht wie ein Lebenslauf aus. Bitte laden Sie Ihren Lebenslauf hoch.",
   "error.cv_analysis_failed": "Der Lebenslauf kann gerade nicht analysiert werden ({detail}). Bitte versuchen Sie es erneut.",
-  "error.cv_match_failed": "Ihr Lebenslauf konnte gerade nicht mit der Stelle verglichen werden ({detail})."
+  "error.cv_match_failed": "Ihr Lebenslauf konnte gerade nicht mit der Stelle verglichen werden ({detail}).",
+  "error.summary_failed": "Die Zusammenfassung konnte gerade nicht erstellt werden ({detail}). Ihre Bewertungen sind davon nicht betroffen."
 }

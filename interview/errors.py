@@ -46,3 +46,11 @@ class CvMatchError(Exception):
     def __init__(self, key: str, **params: Any):
         super().__init__(key)
         self.message = Message(key, params)
+
+
+class SummaryError(Exception):
+    """The overall interview summary could not be written. Carries a translatable `message`."""
+
+    def __init__(self, key: str, **params: Any):
+        super().__init__(key)
+        self.message = Message(key, params)

@@ -13,12 +13,16 @@ from interview.errors import (
     PageUnavailableError,
     PositionDetectionError,
     PositionNotFoundError,
+    SummaryError,
 )
 from interview.i18n import Message, translate
 from interview.models import (
+    Advice,
     AnswerLength,
     CandidateProfile,
     CodeSnippet,
+    Evaluation,
+    InterviewResult,
     InterviewSettings,
     JobUrl,
     Language,
@@ -33,6 +37,7 @@ from interview.services import (
     AnswerEvaluator,
     CvAnalyzer,
     CvMatcher,
+    InterviewSummarizer,
     OpenRouterConnector,
     PositionDetector,
     QuestionGenerator,
@@ -859,3 +864,116 @@ def test_cv_matcher_rounds_and_clamps_scores(raw, expected):
     match = CvMatcher(connector).match(MATCH_PROFILE, Position(name="Dev"))
 
     assert match.score == expected
+
+
+# ---------- InterviewSummarizer ----------
+
+SUMMARY_REPLY = json.dumps(
+    {
+        "overview": "Good basics, little depth.",
+        "strengths": ["Clear answers", "", 5],
+        "problems": [
+            {"title": "No examples", "advice": "Describe one real project per answer."},
+            {"title": "", "advice": "dropped: no title"},
+            "dropped: not an object",
+        ],
+        "fit": "Your Django experience matches.",
+        "fit_improvements": ["Learn Kubernetes."],
+        "other_positions": [{"title": "QA Engineer", "advice": "Uses your testing background."}],
+    }
+)
+
+
+def _answered(text, answer, score=4, category=QuestionCategory.HARD, mistakes=()):
+    question = QuestionText(text, category=category)
+    question.set_answer(answer)
+    return Evaluation(question, score, f"Comment on {text}", mistakes=list(mistakes))
+
+
+def _result():
+    return InterviewResult(
+        [
+            _answered("What is a GIL?", "A lock.", mistakes=[Mistake("It makes Python parallel", "It serialises")]),
+            _answered("Tell about a conflict", "We talked.", score=3, category=QuestionCategory.SOFT),
+            _answered("Dev shortcut", "test", score=9),  # left out
+            Evaluation(QuestionText("Failed", "x"), None, "Could not evaluate"),  # left out
+        ]
+    )
+
+
+def test_summarizer_prompt_has_position_cv_and_graded_answers():
+    connector = FakeConnector(reply=SUMMARY_REPLY)
+    profile = CandidateProfile(language=Language.ENGLISH, summary="Django developer, 5 years")
+    summary = InterviewSummarizer(connector=connector).summarize(
+        _result(), Position(name="Backend Developer"), Language.UKRAINIAN, profile, AnswerLength.SHORT
+    )
+    call = connector.calls[0]
+    assert "Ukrainian" in call["system"] and "{language}" not in call["system"]
+    user = call["user"]
+    assert user.startswith("Summarise this practice job interview")
+    assert "Backend Developer" in user and "Django developer, 5 years" in user
+    assert AnswerLength.SHORT.prompt_hint in user
+    assert "Answer 1 — kind: technical; score: 4/10" in user
+    assert "<<<ANSWER\nA lock.\nANSWER>>>" in user and "Comment on What is a GIL?" in user
+    assert "Mistake: It makes Python parallel → correct: It serialises" in user
+    assert "kind: soft skills" in user
+    assert "Dev shortcut" not in user and "Failed" not in user
+
+    assert summary.language == Language.UKRAINIAN
+    assert summary.overview == "Good basics, little depth."
+    assert summary.strengths == ["Clear answers"]
+    assert summary.problems == [Advice("No examples", "Describe one real project per answer.")]
+    assert summary.fit == "Your Django experience matches." and summary.fit_improvements == ["Learn Kubernetes."]
+    assert summary.other_positions == [Advice("QA Engineer", "Uses your testing background.")]
+
+
+def test_summarizer_without_cv_drops_the_cv_comparison():
+    connector = FakeConnector(reply=SUMMARY_REPLY)
+    summary = InterviewSummarizer(connector=connector).summarize(_result(), Position(name="Dev"))
+    assert "No CV was uploaded." in connector.calls[0]["user"]
+    assert summary.fit is None and summary.fit_improvements == []
+    assert summary.other_positions  # may still come from the answers
+
+
+def test_summarizer_needs_real_answers():
+    connector = FakeConnector(reply=SUMMARY_REPLY)
+    result = InterviewResult([_answered("Q", "TEST"), Evaluation(QuestionText("F", "x"), None, "failed")])
+    assert InterviewSummarizer(connector=connector).summarize(result, Position()) is None
+    assert connector.calls == []
+
+
+def test_summarizer_marks_choice_questions():
+    question = QuestionChoice("Pick", ["A", "B"], correct=[0])
+    question.set_answer([1])
+    result = InterviewResult([Evaluation(question, 0, "Wrong.")])
+    connector = FakeConnector(reply=SUMMARY_REPLY)
+    InterviewSummarizer(connector=connector).summarize(result, Position(name="Dev"))
+    assert "kind: multiple choice, technical; score: 0/10" in connector.calls[0]["user"]
+    assert "<<<ANSWER\nB\nANSWER>>>" in connector.calls[0]["user"]
+
+
+def test_summarizer_caps_long_texts():
+    long_answer = "x" * 5000
+    reply = json.dumps({"overview": "o" * 5000, "problems": [{"title": "t", "advice": "a"}] * 9})
+    connector = FakeConnector(reply=reply)
+    summary = InterviewSummarizer(connector=connector).summarize(
+        InterviewResult([_answered("Q", long_answer)]), Position(name="Dev")
+    )
+    assert long_answer not in connector.calls[0]["user"]
+    assert len(summary.overview) == InterviewSummarizer.MAX_OVERVIEW_LENGTH and summary.overview.endswith("…")
+    assert len(summary.problems) == InterviewSummarizer.MAX_ITEMS
+
+
+@pytest.mark.parametrize(
+    "connector",
+    [
+        FakeConnector(reply="no json"),
+        FakeConnector(reply=json.dumps({"strengths": ["x"]})),
+        FakeConnector(error=RuntimeError("API down")),
+    ],
+)
+def test_summarizer_retries_then_fails(connector):
+    with pytest.raises(SummaryError) as info:
+        InterviewSummarizer(connector=connector).summarize(_result(), Position(name="Dev"))
+    assert info.value.message.key == "error.summary_failed"
+    assert len(connector.calls) == InterviewSummarizer.ATTEMPTS

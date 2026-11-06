@@ -3,12 +3,13 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Optional, Union
 
-from interview.errors import CvAnalysisError, CvMatchError, PositionDetectionError
+from interview.errors import CvAnalysisError, CvMatchError, PositionDetectionError, SummaryError
 from interview.i18n import Message, translate
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.cv_match import CvMatch
 from interview.models.evaluation import InterviewResult
 from interview.models.interview_settings import AnswerLength, InterviewSettings
+from interview.models.interview_summary import InterviewSummary
 from interview.models.interviewer import Interviewer
 from interview.models.language import Language
 from interview.models.llm_model import LlmModel
@@ -16,6 +17,7 @@ from interview.models.position import Position
 from interview.services.cv_analyzer import CvAnalyzer
 from interview.services.cv_matcher import CvMatcher
 from interview.services.evaluator import AnswerEvaluator
+from interview.services.interview_summarizer import InterviewSummarizer
 from interview.services.position_detector import PositionDetector
 from interview.services.question_generator import QuestionGenerator
 
@@ -39,6 +41,10 @@ class AppState:
     model: LlmModel = field(default_factory=LlmModel.default)  # the LLM every call goes to
     interviewer: Optional[Interviewer] = None
     result: Optional[InterviewResult] = None
+    # Overall feedback on the results page, written after the evaluation (`summary_pending` → `summarize()`)
+    summary: Optional[InterviewSummary] = None
+    summary_error: Optional[Message] = None
+    summary_pending: bool = False
     error: Optional[Message] = None  # shown on the start page (e.g. API failure)
     # Job-posting link on the start page
     job_url: str = ""
@@ -79,6 +85,7 @@ class InterviewController:
         detector: Optional[PositionDetector] = None,
         cv_analyzer: Optional[CvAnalyzer] = None,
         cv_matcher: Optional[CvMatcher] = None,
+        summarizer: Optional[InterviewSummarizer] = None,
     ):
         self._store = store
         self.generator = generator or QuestionGenerator()
@@ -86,6 +93,7 @@ class InterviewController:
         self.detector = detector or PositionDetector()
         self.cv_analyzer = cv_analyzer or CvAnalyzer()
         self.cv_matcher = cv_matcher or CvMatcher()
+        self.summarizer = summarizer or InterviewSummarizer()
         if self.STATE_KEY not in store:
             store[self.STATE_KEY] = AppState()
         self._apply_model()
@@ -256,7 +264,7 @@ class InterviewController:
 
     def _apply_model(self) -> None:
         """Point every service's OpenRouter connector at the chosen model (fakes without a connector are skipped)."""
-        services = (self.generator, self.evaluator, self.detector, self.cv_analyzer, self.cv_matcher)
+        services = (self.generator, self.evaluator, self.detector, self.cv_analyzer, self.cv_matcher, self.summarizer)
         for service in services:
             connector = getattr(service, "connector", None)
             if connector is not None:
@@ -364,7 +372,31 @@ class InterviewController:
             profile=state.candidate_profile,
             answer_length=state.settings.answer_length,
         )
+        state.summary = state.summary_error = None
+        # The summary comes next, behind its own overlay on the results page; nothing to sum up without real answers.
+        state.summary_pending = bool(InterviewSummarizer.summarizable(state.result))
         state.stage = Stage.RESULTS
+
+    def summarize(self) -> None:
+        """Slow: one LLM call over all evaluations. A failure leaves the scores in place and is shown as a warning."""
+        state = self.state
+        state.summary_pending = False
+        try:
+            state.summary = self.summarizer.summarize(
+                state.result,
+                state.position,
+                state.language,
+                profile=state.candidate_profile,
+                answer_length=state.settings.answer_length,
+            )
+        except SummaryError as exc:
+            state.summary_error = exc.message
+
+    def retry_summary(self) -> None:
+        """The summary failed and the candidate asked for another try (the view runs `summarize()` next)."""
+        if self.state.stage == Stage.RESULTS and self.state.result:
+            self.state.summary_error = None
+            self.state.summary_pending = True
 
     # ---------- restart ----------
 

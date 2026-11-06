@@ -1,9 +1,51 @@
 import streamlit as st
 
 from interview.controllers import InterviewController
-from interview.views.components import render_evaluation_box, score_card
+from interview.models import Advice
+from interview.views.components import escape_markdown, loading_overlay, render_evaluation_box, score_card
 from interview.views.components.evaluation_box import CSS as EVALUATION_CSS
 from interview.views.question_view import position_title, show_code
+
+
+def _md(text: str) -> str:
+    """LLM text as Markdown: escaped, inline code kept as code."""
+    return escape_markdown(text, keep_code=True)
+
+
+def _advice_list(items: list[Advice]) -> None:
+    st.markdown("\n".join(f"- **{_md(item.title)}**  \n{_md(item.advice)}" for item in items))
+
+
+def _summary(controller: InterviewController) -> None:
+    """Overall feedback: strengths, recurring problems with advice, the CV compared with the position (with a CV)
+    and other positions that may suit the candidate. Written after the scores, behind its own overlay (see render)."""
+    state, t = controller.state, controller.t
+    summary = state.summary
+    if not (summary or state.summary_error):
+        return
+    with st.container(key="summary", border=True):
+        st.header(t("results.summary_title"), anchor=False)
+        if state.summary_error:
+            st.warning(t(state.summary_error), icon=":material/warning:")
+            st.button(t("results.summary_retry"), key="summary_retry_btn", on_click=controller.retry_summary)
+            return
+        st.markdown(_md(summary.overview))
+        if summary.strengths:
+            st.subheader(t("results.strengths"), anchor=False)
+            st.markdown("\n".join(f"- {_md(item)}" for item in summary.strengths))
+        if summary.problems:
+            st.subheader(t("results.problems"), anchor=False)
+            _advice_list(summary.problems)
+        if summary.fit or summary.fit_improvements:
+            st.subheader(t("results.fit"), anchor=False)
+            if summary.fit:
+                st.markdown(_md(summary.fit))
+            if summary.fit_improvements:
+                st.markdown(f"**{t('results.fit_improvements')}**")
+                st.markdown("\n".join(f"- {_md(item)}" for item in summary.fit_improvements))
+        if summary.other_positions:
+            st.subheader(t("results.other_positions"), anchor=False)
+            _advice_list(summary.other_positions)
 
 
 def render(controller: InterviewController) -> None:
@@ -27,6 +69,13 @@ def render(controller: InterviewController) -> None:
     skipped = len(result.evaluations) - len(result.evaluated)
     if skipped:
         st.caption(t("results.not_evaluated", count=skipped))
+    _summary(controller)
 
     with st.container(horizontal_alignment="center"):
         st.button(t("results.again"), key="restart_btn", type="primary", on_click=controller.restart)
+
+    if state.summary_pending:
+        # The scores are already on the page; the summary is one more slow LLM call.
+        st.html(loading_overlay(t("results.summary_making_title"), t("results.summary_making_message")))
+        controller.summarize()
+        st.rerun()

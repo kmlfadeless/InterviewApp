@@ -51,6 +51,13 @@ dict-like store).
   the explanation written with the question; the correct options as the expected answer). The answer `test` gets a random score
   with no LLM call. A failed evaluation has `score=None` and is left out of `InterviewResult.total`/`max_total` (10 per
   evaluated answer). The score card's bands are percentages of that maximum.
+- Summary (results page): `InterviewSummarizer` (prompt `interview_summary_system.md`) makes one LLM call over all
+  evaluated answers (question, answer, score, explanation, mistakes; the answer `test` and failed evaluations are left
+  out) plus the position and the CV profile. It returns an `InterviewSummary`: overview, strengths, recurring problems
+  with practical advice (`Advice`), the CV compared with the position and what would improve the fit (only with a CV),
+  and other positions when the background clearly points elsewhere. `evaluate_answers` sets `summary_pending`; the
+  results view shows the scores, then runs `controller.summarize()` behind the loading overlay. A failure
+  (`SummaryError`) leaves the scores and shows a warning with a retry button (`retry_summary`).
 - `WebPageFetcher` blocks private/loopback hosts on every request, including redirects (SSRF guard for pasted
   links) — keep that when changing it.
 

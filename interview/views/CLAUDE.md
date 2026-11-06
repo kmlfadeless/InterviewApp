@@ -57,3 +57,13 @@ Code (`question.snippet`) is shown with `st.code` (also on the results page, `sh
 sized by the answer length. Choice: `st.radio` (key `answer_<i>`) or one `st.checkbox` per option (`answer_<i>_<j>`)
 for `multiple`; option labels are LLM text, escaped with `escape_markdown(..., keep_code=True)` so inline code stays
 code. Re-fetch AppTest widgets after each run (a handle from the previous tree doesn't send its value).
+
+## Results page
+
+Per-answer boxes, the overall score card, then `_summary` (bordered `summary` container: overview, strengths,
+problems and other positions as `Advice` lists, the CV comparison only when the summary has one). LLM text goes through
+`escape_markdown(..., keep_code=True)`. While `summary_pending`, the view ends with `loading_overlay` →
+`controller.summarize()` → rerun; on `summary_error` a warning and `summary_retry_btn` (`retry_summary`).
+AppTest: after Start, stale start-page **buttons** stay in the tree too, and their `on_click` fires on the next run
+(their old state is gone, so `False` counts as a change). With an analysed CV, the stale `clear_cv_btn` clears the
+profile on the first Next. A browser never sends widgets that aren't on screen, so this is test-only.

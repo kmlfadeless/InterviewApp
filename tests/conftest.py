@@ -13,6 +13,7 @@ from interview.models import (
     Evaluation,
     InterviewResult,
     InterviewSettings,
+    InterviewSummary,
     Language,
     Position,
     QuestionCategory,
@@ -91,6 +92,27 @@ class FakeEvaluator:
     ) -> InterviewResult:
         self.calls.append((list(questions), position, language, profile, answer_length))
         return InterviewResult([Evaluation(q, self.score, f"Comment in {Language(language).value}") for q in questions])
+
+
+class FakeSummarizer:
+    """Stands in for `InterviewSummarizer`: returns a summary in the requested language (or raises) and records calls."""
+
+    def __init__(self, error: Optional[Exception] = None):
+        self.error = error
+        self.calls: list[tuple] = []
+
+    def summarize(
+        self,
+        result: InterviewResult,
+        position: Position,
+        language: Language = Language.default(),
+        profile: Optional[CandidateProfile] = None,
+        answer_length: AnswerLength = AnswerLength.STANDARD,
+    ) -> InterviewSummary:
+        self.calls.append((result, position, language, profile, answer_length))
+        if self.error:
+            raise self.error
+        return InterviewSummary(language=Language(language), overview=f"Overview in {Language(language).value}")
 
 
 class FakeCvMatcher:
