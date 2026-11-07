@@ -76,7 +76,17 @@ def render(controller: InterviewController) -> None:
             st.button(t("results.evaluate_again"), key="evaluate_again_btn", on_click=controller.retry_evaluation)
     _summary(controller)
 
-    with st.container(horizontal_alignment="center"):
+    with st.container(key="results_actions", horizontal=True, horizontal_alignment="center", gap="medium"):
+        if not state.summary_pending:  # the PDF includes the summary: offer it once that is written (or failed)
+            st.download_button(
+                t("results.save_pdf"),
+                data=controller.result_pdf(),
+                file_name=t("results.pdf_file_name"),
+                mime="application/pdf",
+                key="save_pdf_btn",
+                icon=":material/download:",
+                on_click="ignore",  # downloading changes nothing: no rerun
+            )
         st.button(t("results.again"), key="restart_btn", type="primary", on_click=controller.restart)
 
     if state.summary_pending:

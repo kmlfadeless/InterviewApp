@@ -977,3 +977,69 @@ def test_summarizer_retries_then_fails(connector):
         InterviewSummarizer(connector=connector).summarize(_result(), Position(name="Dev"))
     assert info.value.message.key == "error.summary_failed"
     assert len(connector.calls) == InterviewSummarizer.ATTEMPTS
+
+
+# ---------- result PDF ----------
+
+
+def _pdf_text(data: bytes) -> str:
+    from io import BytesIO
+
+    from pypdf import PdfReader
+
+    return "\n".join(page.extract_text() for page in PdfReader(BytesIO(data)).pages)
+
+
+def test_result_pdf_has_scores_answers_and_summary_in_the_app_language():
+    from datetime import date
+
+    from interview.i18n import translate
+    from interview.models import Advice, Evaluation, InterviewResult, InterviewSummary, Language, Mistake, QuestionText
+    from interview.services.result_pdf import build_result_pdf
+
+    answered = QuestionText("Що таке GIL?")
+    answered.set_answer("Це блокування інтерпретатора.")
+    failed = QuestionText("Review this code")
+    result = InterviewResult(
+        [
+            Evaluation(
+                answered, 7, "Добре, але коротко.", [Mistake("Це м'ютекс", "Це глобальне блокування")], "Потоки"
+            ),
+            Evaluation(failed, None, "Not evaluated."),
+        ]
+    )
+    summary = InterviewSummary(
+        language=Language.UKRAINIAN,
+        overview="Непоганий початок.",
+        problems=[Advice("Мало прикладів", "Розкажіть про реальний проєкт.")],
+    )
+    data = build_result_pdf(
+        result, summary, "Бекенд-розробник", lambda key, **p: translate(Language.UKRAINIAN, key, **p), date(2026, 11, 7)
+    )
+
+    assert data.startswith(b"%PDF")
+    text = " ".join(_pdf_text(data).split())
+    for expected in (
+        "Результати співбесіди",
+        "Бекенд-розробник",
+        "7/10 (70%)",  # only the evaluated answer counts
+        "Непоганий початок.",
+        "Мало прикладів",
+        "Що таке GIL?",
+        "Це блокування інтерпретатора.",
+        "Це глобальне блокування",
+        "–/10",
+    ):
+        assert expected in text
+
+
+def test_result_pdf_without_summary_or_evaluations():
+    from interview.i18n import translate
+    from interview.models import Evaluation, InterviewResult, Language, QuestionText
+    from interview.services.result_pdf import build_result_pdf
+
+    result = InterviewResult([Evaluation(QuestionText("Question?"), None, "Not evaluated.")])
+    data = build_result_pdf(result, None, "Developer", lambda key, **p: translate(Language.ENGLISH, key, **p))
+
+    text = _pdf_text(data)
+    assert "Overall score: –" in text and "Summary and advice" not in text

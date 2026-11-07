@@ -136,6 +136,8 @@ def test_full_interview_flow(at, llm):
     assert any(h.value == "Summary and advice" for h in at.header)
     assert any("QA Automation Engineer" in m.value for m in at.markdown)
     assert not any(s.value == "Your experience and this position" for s in at.subheader)  # no CV: no comparison
+    save_pdf = at.get("download_button")
+    assert len(save_pdf) == 1 and save_pdf[0].proto.label == "Save results as PDF"
 
     at.button(key="restart_btn").click().run()
     assert _state(at).stage == Stage.START

@@ -58,6 +58,9 @@ dict-like store).
   and other positions when the background clearly points elsewhere. `evaluate_answers` sets `summary_pending`; the
   results view shows the scores, then runs `controller.summarize()` behind the loading overlay. A failure
   (`SummaryError`) leaves the scores and shows a warning with a retry button (`retry_summary`).
+- Results PDF: `controller.result_pdf()` → `services/result_pdf.build_result_pdf` (local `fpdf2`, no LLM call): the
+  scores, the summary and every question/answer/evaluation in the app language. Fonts are bundled
+  (`interview/assets/fonts`, DejaVu: Latin + Cyrillic); all text is written as plain text.
 - Spending limits (`services/usage_guard.py`, see README): `app.py` builds a `UsageGuard` for the visitor
   (`st.context.ip_address`, stored only as a salted hash; no IP = one shared "unknown" budget) on a shared store
   (`usage_store.py`: Upstash Redis REST, in-memory fallback). The controller puts it on every connector

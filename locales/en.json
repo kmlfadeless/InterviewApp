@@ -106,6 +106,8 @@
   "results.summary_retry": "Try again",
   "results.evaluate_again": "Evaluate again",
   "results.again": "Start interview again",
+  "results.save_pdf": "Save results as PDF",
+  "results.pdf_file_name": "interview-results.pdf",
   "evaluation.test_comment": "Test answer: the score was chosen at random, the answer was not evaluated.",
   "evaluation.failed": "This answer could not be evaluated right now (the AI service didn't respond properly). It is not counted in the overall score.",
   "evaluation.choice_correct": "Correct.",

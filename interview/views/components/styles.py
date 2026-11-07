@@ -13,6 +13,9 @@ GLOBAL_CSS = """
 /* Main call-to-action buttons ("Start interview", "Start interview again"): bigger than the nav buttons */
 .st-key-start_btn button, .st-key-restart_btn button { min-width: 240px; min-height: 52px; padding: 0.7rem 2rem; }
 .st-key-start_btn button p, .st-key-restart_btn button p { font-size: 1.15rem; font-weight: 600; }
+/* "Save results as PDF" next to "Start interview again": same size, white */
+.st-key-save_pdf_btn button { min-width: 240px; min-height: 52px; padding: 0.7rem 2rem; }
+.st-key-save_pdf_btn button p { font-size: 1.15rem; font-weight: 600; }
 
 /* Back stays white, with a neutral (not themed) hover */
 .st-key-back_btn button {

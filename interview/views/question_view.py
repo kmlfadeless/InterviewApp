@@ -51,12 +51,12 @@ def show_code(question: QuestionAbstract) -> None:
 
 
 def position_title(controller: InterviewController) -> str:
-    position = controller.state.position
-    return controller.t("position.general") if position.is_general else position.title
+    return controller.position_title()
 
 
 def restart_link(controller: InterviewController) -> None:
-    st.button(controller.t("question.restart"), key="restart_link", type="tertiary", on_click=controller.restart)
+    with st.container(horizontal_alignment="center"):
+        st.button(controller.t("question.restart"), key="restart_link", type="tertiary", on_click=controller.restart)
 
 
 def render(controller: InterviewController) -> None:

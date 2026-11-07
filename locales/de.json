@@ -106,6 +106,8 @@
   "results.summary_retry": "Erneut versuchen",
   "results.evaluate_again": "Erneut bewerten",
   "results.again": "Gespräch erneut starten",
+  "results.save_pdf": "Ergebnisse als PDF speichern",
+  "results.pdf_file_name": "interview-ergebnisse.pdf",
   "evaluation.test_comment": "Testantwort: Die Punktzahl wurde zufällig gewählt, die Antwort wurde nicht bewertet.",
   "evaluation.failed": "Diese Antwort konnte gerade nicht bewertet werden (der KI-Dienst hat nicht richtig geantwortet). Sie zählt nicht zum Gesamtergebnis.",
   "evaluation.choice_correct": "Richtig.",

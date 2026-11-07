@@ -21,6 +21,7 @@ from interview.services.evaluator import AnswerEvaluator
 from interview.services.interview_summarizer import InterviewSummarizer
 from interview.services.position_detector import PositionDetector
 from interview.services.question_generator import QuestionGenerator
+from interview.services.result_pdf import build_result_pdf
 from interview.services.usage_guard import AccessCodeResult, UsageGuard
 
 
@@ -523,6 +524,18 @@ class InterviewController:
         if self.state.stage == Stage.RESULTS and self.state.result:
             self.state.summary_error = None
             self.state.summary_pending = True
+
+    def position_title(self) -> str:
+        position = self.state.position
+        return self.t("position.general") if position.is_general else position.title
+
+    def result_pdf(self) -> Optional[bytes]:
+        """The results (scores, evaluations and the summary if written) as a PDF in the app language; None before
+        the results exist."""
+        state = self.state
+        if state.stage != Stage.RESULTS or not state.result:
+            return None
+        return build_result_pdf(state.result, state.summary, self.position_title(), self.t)
 
     # ---------- restart ----------
 

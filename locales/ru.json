@@ -106,6 +106,8 @@
   "results.summary_retry": "Попробовать ещё раз",
   "results.evaluate_again": "Оценить ещё раз",
   "results.again": "Начать собеседование снова",
+  "results.save_pdf": "Сохранить результаты в PDF",
+  "results.pdf_file_name": "rezultaty-sobesedovaniya.pdf",
   "evaluation.test_comment": "Тестовый ответ: оценка выбрана случайно, ответ не оценивался.",
   "evaluation.failed": "Сейчас не удалось оценить этот ответ (сервис ИИ ответил некорректно). Он не учтён в общем результате.",
   "evaluation.choice_correct": "Правильно.",

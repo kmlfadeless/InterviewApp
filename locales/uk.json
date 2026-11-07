@@ -106,6 +106,8 @@
   "results.summary_retry": "Спробувати ще раз",
   "results.evaluate_again": "Оцінити ще раз",
   "results.again": "Почати співбесіду знову",
+  "results.save_pdf": "Зберегти результати в PDF",
+  "results.pdf_file_name": "rezultaty-spivbesidy.pdf",
   "evaluation.test_comment": "Тестова відповідь: оцінку вибрано випадково, відповідь не оцінювалася.",
   "evaluation.failed": "Зараз не вдалося оцінити цю відповідь (сервіс ШІ відповів некоректно). Вона не врахована в загальному результаті.",
   "evaluation.choice_correct": "Правильно.",

@@ -700,3 +700,14 @@ def test_replacing_cv_invalidates_match_even_with_same_filename(controller, cv_m
     controller.match_cv("Dev")
     assert cv_matcher.calls[-1][0] is controller.state.candidate_profile
     assert len(cv_matcher.calls) == 2
+
+
+def test_result_pdf_only_on_the_results_page(generator, evaluator):
+    from interview.models import Evaluation, InterviewResult, QuestionText
+
+    controller = InterviewController({}, generator=generator, evaluator=evaluator)
+    assert controller.result_pdf() is None
+
+    controller.state.result = InterviewResult([Evaluation(QuestionText("Question?"), 8, "Good.")])
+    controller.state.stage = Stage.RESULTS
+    assert controller.result_pdf().startswith(b"%PDF")

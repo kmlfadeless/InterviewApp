@@ -64,6 +64,8 @@ Per-answer boxes, the overall score card, then `_summary` (bordered `summary` co
 problems and other positions as `Advice` lists, the CV comparison only when the summary has one). LLM text goes through
 `escape_markdown(..., keep_code=True)`. While `summary_pending`, the view ends with `loading_overlay` →
 `controller.summarize()` → rerun; on `summary_error` a warning and `summary_retry_btn` (`retry_summary`).
+At the bottom, the centered `results_actions` row: `save_pdf_btn` (`st.download_button`, `on_click="ignore"`, data =
+`controller.result_pdf()`, hidden while `summary_pending` so the PDF includes the summary) and `restart_btn`.
 AppTest: after Start, stale start-page **buttons** stay in the tree too, and their `on_click` fires on the next run
 (their old state is gone, so `False` counts as a change). With an analysed CV, the stale `clear_cv_btn` clears the
 profile on the first Next. A browser never sends widgets that aren't on screen, so this is test-only.

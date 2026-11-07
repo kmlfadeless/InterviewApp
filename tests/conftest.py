@@ -203,5 +203,8 @@ def fake_connector() -> FakeConnector:
 
 @pytest.fixture(autouse=True)
 def _no_api_key(monkeypatch):
-    """Make sure nothing accidentally uses a real key from `.env`."""
+    """Make sure nothing accidentally uses a real key from `.env` — nor the real usage store: with Upstash configured
+    the tests would spend the production budgets and access-code attempts (in-memory store instead)."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "")
