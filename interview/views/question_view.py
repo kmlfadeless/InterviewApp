@@ -28,18 +28,19 @@ def _answer_input(
         # Options are written by the LLM: escaped, so widgets show them as plain text.
         labels = [escape_markdown(option, keep_code=True) for option in question.options]
         chosen = question.normalize(question.answer)
-        if question.multiple:
-            st.caption(t("question.choose_many"))
-            for j, option in enumerate(labels):
-                st.checkbox(option, value=j in chosen, key=f"{key}_{j}")
-            return lambda: [j for j in range(len(labels)) if st.session_state.get(f"{key}_{j}")]
-        st.radio(
-            t("question.choose_one"),
-            options=list(range(len(labels))),
-            format_func=labels.__getitem__,
-            index=chosen[0] if chosen else None,
-            key=key,
-        )
+        with st.container(key="answer_options"):  # styles.py: bigger option text
+            if question.multiple:
+                st.caption(t("question.choose_many"))
+                for j, option in enumerate(labels):
+                    st.checkbox(option, value=j in chosen, key=f"{key}_{j}")
+                return lambda: [j for j in range(len(labels)) if st.session_state.get(f"{key}_{j}")]
+            st.radio(
+                t("question.choose_one"),
+                options=list(range(len(labels))),
+                format_func=labels.__getitem__,
+                index=chosen[0] if chosen else None,
+                key=key,
+            )
         return lambda: st.session_state.get(key)
     raise TypeError(f"No input widget for {type(question).__name__}")
 

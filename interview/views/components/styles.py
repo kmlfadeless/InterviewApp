@@ -74,6 +74,10 @@ GLOBAL_CSS = """
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
 }
 
+/* Options of a multiple-choice question: easier to read (Streamlit draws them at 14-16px depending on the version) */
+.st-key-answer_options [data-testid="stRadio"] [role="radiogroup"] label p,
+.st-key-answer_options [data-testid="stCheckbox"] label p { font-size: 1.125rem; line-height: 1.5; }
+
 /* "Restart the test interview" rendered as a plain link */
 .st-key-restart_link button { padding: 0; min-height: 0; }
 .st-key-restart_link button p { text-decoration: underline; color: #6b7280; }
