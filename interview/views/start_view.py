@@ -210,7 +210,9 @@ def _model_picker(controller: InterviewController) -> None:
         st.caption(t("start.model_intro"))
         for column, model in zip(st.columns(len(LlmModel)), LlmModel):
             chosen = model == state.model
-            column.button(
+            # Not directly in the column: Streamlit >= 1.66 keeps a button placed there on one row and cuts the label
+            # with an ellipsis (`st.button(wrap=None)`), which hides the second line. Nested, the label wraps (all versions).
+            column.container(key=f"model_card_{model.key}").button(
                 f"**{model.title}**\n\n{model.vendor} · {t(f'model.{model.key}_hint')}",
                 key=f"model_{model.key}",
                 icon=":material/check_circle:" if chosen else None,
