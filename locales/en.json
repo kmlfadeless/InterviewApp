@@ -67,8 +67,6 @@
 
   "loading.title": "Preparing your interview",
   "loading.message": "Generating questions for {target}…",
-  "waiting.title": "One moment, please",
-  "waiting.message": "Finishing the previous step…",
   "loading.general_target": "a general interview",
 
   "evaluating.title": "Evaluating your answers",

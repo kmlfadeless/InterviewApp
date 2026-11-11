@@ -67,8 +67,6 @@
 
   "loading.title": "Готуємо вашу співбесіду",
   "loading.message": "Створюємо питання для: {target}…",
-  "waiting.title": "Хвилинку, будь ласка",
-  "waiting.message": "Завершуємо попередній крок…",
   "loading.general_target": "загальна співбесіда",
 
   "evaluating.title": "Оцінюємо ваші відповіді",

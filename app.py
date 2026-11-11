@@ -10,7 +10,7 @@ from interview.controllers import InterviewController, Stage
 from interview.services.usage_guard import UsageGuard, UsageLimits
 from interview.services.usage_store import default_usage_store
 from interview.views import evaluating_view, loading_view, question_view, results_view, start_view
-from interview.views.components import GLOBAL_CSS, loading_overlay
+from interview.views.components import GLOBAL_CSS
 
 VIEWS = {
     Stage.START: start_view.render,
@@ -33,10 +33,4 @@ def usage_store():
 # Every OpenRouter request of this visitor counts against their daily limit (identified by IP, stored only hashed).
 usage = UsageGuard(usage_store(), st.context.ip_address, UsageLimits.from_env())
 controller = InterviewController(st.session_state, usage=usage)
-if controller.ai_step_running:
-    # Streamlit started this run while an earlier one is still in an LLM call (fast reruns): wait for its result
-    # instead of starting the same step twice, then render the state it left.
-    st.html(loading_overlay(controller.t("waiting.title"), controller.t("waiting.message")))
-    controller.wait_for_ai_step()
-    st.rerun()
 VIEWS[controller.state.stage](controller)

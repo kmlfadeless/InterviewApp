@@ -67,8 +67,6 @@
 
   "loading.title": "Ihr Gespräch wird vorbereitet",
   "loading.message": "Fragen werden erstellt für: {target} …",
-  "waiting.title": "Einen Moment bitte",
-  "waiting.message": "Der vorherige Schritt wird abgeschlossen …",
   "loading.general_target": "ein allgemeines Gespräch",
 
   "evaluating.title": "Ihre Antworten werden bewertet",

@@ -1,18 +1,10 @@
-import threading
 from collections.abc import Iterator, MutableMapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Optional, Union
 
-from interview.errors import (
-    BusyError,
-    CvAnalysisError,
-    CvMatchError,
-    PositionDetectionError,
-    SummaryError,
-    UsageLimitError,
-)
+from interview.errors import CvAnalysisError, CvMatchError, PositionDetectionError, SummaryError, UsageLimitError
 from interview.i18n import Message, translate
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.cv_match import CvMatch
@@ -91,8 +83,6 @@ class InterviewController:
     """
 
     STATE_KEY = "app_state"
-    STEP_LOCK_KEY = "ai_step_lock"  # held while this session runs an AI step (see `_ai_operation`)
-    STEP_WAIT = 600  # seconds a run waits for its session's earlier AI step (= UsageGuard.LOCK_TTL)
 
     def __init__(
         self,
@@ -115,20 +105,13 @@ class InterviewController:
         self.usage = usage  # the visitor's spending limit (None: unlimited, e.g. in tests)
         if self.STATE_KEY not in store:
             store[self.STATE_KEY] = AppState()
-        if self.STEP_LOCK_KEY not in store:
-            store[self.STEP_LOCK_KEY] = threading.Lock()
-        # Kept as plain references: once Streamlit has started a newer run of this session (fast reruns), every
-        # `st.session_state` access in this run raises `StopException`. An AI step that finishes after that must
-        # still store its result and release the lock — through these, without touching the store.
-        self._state: AppState = store[self.STATE_KEY]
-        self._lock: threading.Lock = store[self.STEP_LOCK_KEY]
         self._configure_connectors()
 
     # ---------- read access for views ----------
 
     @property
     def state(self) -> AppState:
-        return self._state
+        return self._store[self.STATE_KEY]
 
     @property
     def question_count(self) -> int:
@@ -309,38 +292,16 @@ class InterviewController:
 
     # ---------- spending limit ----------
 
-    @property
-    def _step_lock(self) -> threading.Lock:
-        return self._lock
-
-    @property
-    def ai_step_running(self) -> bool:
-        """An earlier run of this session is still in an AI step. Streamlit's fast reruns start a new run as soon as
-        the user interacts (or the browser reconnects) instead of waiting for the old one, which carries on with its
-        request and stores the result."""
-        return self._step_lock.locked()
-
-    def wait_for_ai_step(self) -> None:
-        """Block until the earlier run's AI step has finished (the view shows an overlay, then reruns)."""
-        if self._step_lock.acquire(timeout=self.STEP_WAIT):
-            self._step_lock.release()
-
     @contextmanager
     def _ai_operation(self) -> Iterator[None]:
-        """Around every slow AI step: one at a time per visitor (`BusyError` otherwise). Runs of the same session wait
-        for each other instead (see `ai_step_running`): only another tab/session is refused. The limit itself is
-        checked before every request, so a step with several requests runs until the limit is reached."""
-        if not self._step_lock.acquire(timeout=self.STEP_WAIT):
-            raise BusyError("usage.busy")
-        try:
-            if self.usage is None:
-                yield
-                return
-            with self.usage.operation():
-                yield
-            self.state.usage_notice, self.state.offer_access_code = None, False  # it worked: an old notice is stale
-        finally:
-            self._step_lock.release()
+        """Around every slow AI step: one at a time per visitor (`BusyError` otherwise). The limit itself is checked
+        before every request, so a step with several requests runs until the limit is reached."""
+        if self.usage is None:
+            yield
+            return
+        with self.usage.operation():
+            yield
+        self.state.usage_notice, self.state.offer_access_code = None, False  # it worked: an old notice is stale
 
     # Refusals that the limit panel explains (busy/unavailable are told at the step itself).
     LIMIT_KEYS = ("usage.limit_reached", "usage.elevated_limit_reached", "usage.service_limit_reached")
@@ -457,8 +418,6 @@ class InterviewController:
         The questions about the CV (if any) come first, then hard-skill and soft-skill ones."""
         try:
             with self._ai_operation():
-                if self.state.stage != Stage.LOADING:  # an earlier run of this session already did it
-                    return
                 questions = self.generator.generate(
                     self.state.position,
                     self.state.language,
@@ -514,8 +473,6 @@ class InterviewController:
         todo = [i for i, ev in enumerate(previous) if ev is None or not ev.is_evaluated]
         try:
             with self._ai_operation():
-                if state.stage != Stage.EVALUATING:  # an earlier run of this session already did it
-                    return
                 fresh = self.evaluator.evaluate_all(
                     [questions[i] for i in todo],
                     state.position,
@@ -585,5 +542,4 @@ class InterviewController:
     def restart(self) -> None:
         # The language, the interview settings and the model are the user's choices: kept for the next interview.
         state = self.state
-        self._state = AppState(language=state.language, settings=state.settings, model=state.model)
-        self._store[self.STATE_KEY] = self._state
+        self._store[self.STATE_KEY] = AppState(language=state.language, settings=state.settings, model=state.model)
