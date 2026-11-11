@@ -157,16 +157,27 @@ class UsageGuard:
     # ---------- one AI operation at a time ----------
 
     @contextmanager
-    def operation(self) -> Iterator[None]:
-        """Per-visitor lock around one AI operation (which may make several requests, even in parallel)."""
-        key, token = f"usage:lock:{self.visitor}", secrets.token_hex(8)
-        if not self.store.set(key, token, self.LOCK_TTL, only_if_absent=True):
+    def operation(self, session: Optional[str] = None) -> Iterator[None]:
+        """Per-visitor lock around one AI operation (which may make several requests, even in parallel).
+
+        `session` identifies the browser session. Streamlit's fast reruns start a new run of a session as soon as the
+        user interacts, while the old run is still in its request (e.g. typing a link, then clicking Fetch: one rerun
+        for the field, one for the button). Such a run takes the lock over from its own session instead of being
+        refused; only another session (tab) of the same visitor gets `BusyError`."""
+        owner = f"{session}:" if session else ""
+        key, token = f"usage:lock:{self.visitor}", owner + secrets.token_hex(8)
+        acquired = (
+            self.store.claim(key, token, self.LOCK_TTL, owner)
+            if owner
+            else self.store.set(key, token, self.LOCK_TTL, only_if_absent=True)
+        )
+        if not acquired:
             raise BusyError("usage.busy")
         try:
             yield
         finally:
             try:
-                self.store.delete_if_equals(key, token)
+                self.store.delete_if_equals(key, token)  # a newer run that took the lock over keeps it
             except UsageLimitError:  # expires by itself after LOCK_TTL
                 log.exception("Could not release the operation lock")
 

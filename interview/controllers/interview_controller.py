@@ -1,3 +1,5 @@
+import secrets
+import threading
 from collections.abc import Iterator, MutableMapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -75,6 +77,48 @@ class AppState:
         return self.detected_position.name if self.detected_position else None
 
 
+class _StepJoined(Exception):
+    """This run waited for the same AI step of an earlier run of its session, which stored the result."""
+
+
+class RunningSteps:
+    """The AI steps running in one browser session, shared by all its runs (kept in the session store).
+
+    Streamlit's fast reruns start a new run as soon as the user interacts, while the old run carries on with its
+    request (e.g. a link typed, then Fetch clicked: one rerun for the field, one for the button). A run that asks for a
+    step that is already running doesn't send the request again: it waits for that run, which stores the result in the
+    shared `AppState`, and then shows it. Different steps never wait for each other."""
+
+    WAIT = 600  # seconds at most (= UsageGuard.LOCK_TTL); the step's own request times out long before
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._events: dict[str, threading.Event] = {}
+
+    def is_running(self, step: str) -> bool:
+        with self._lock:
+            return step in self._events
+
+    @contextmanager
+    def once(self, step: str) -> Iterator[bool]:
+        """Yields True for the run that does the step; False (after the step is done) for runs that joined it."""
+        with self._lock:
+            event = self._events.get(step)
+            first = event is None
+            if first:
+                event = self._events[step] = threading.Event()
+        if not first:
+            event.wait(self.WAIT)
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            with self._lock:
+                self._events.pop(step, None)
+            event.set()
+
+
 class InterviewController:
     """Application flow: owns the state, exposes one method per user action.
 
@@ -83,6 +127,8 @@ class InterviewController:
     """
 
     STATE_KEY = "app_state"
+    SESSION_KEY = "usage_session"  # random id of this browser session for the visitor's operation lock
+    STEPS_KEY = "ai_steps"  # `RunningSteps` of this browser session
 
     def __init__(
         self,
@@ -105,13 +151,23 @@ class InterviewController:
         self.usage = usage  # the visitor's spending limit (None: unlimited, e.g. in tests)
         if self.STATE_KEY not in store:
             store[self.STATE_KEY] = AppState()
+        if self.SESSION_KEY not in store:
+            store[self.SESSION_KEY] = secrets.token_hex(8)
+        self._session: str = store[self.SESSION_KEY]
+        if self.STEPS_KEY not in store:
+            store[self.STEPS_KEY] = RunningSteps()
+        # Plain references, not store lookups: once Streamlit has started a newer run of this session, every
+        # `st.session_state` access in this run raises `StopException`, but a step that finishes after that must
+        # still store its result (a newer run may be waiting for it, see `RunningSteps`).
+        self._state: AppState = store[self.STATE_KEY]
+        self._steps: RunningSteps = store[self.STEPS_KEY]
         self._configure_connectors()
 
     # ---------- read access for views ----------
 
     @property
     def state(self) -> AppState:
-        return self._store[self.STATE_KEY]
+        return self._state
 
     @property
     def question_count(self) -> int:
@@ -149,14 +205,25 @@ class InterviewController:
 
     def detect_position(self) -> None:
         """Slow: validates the link, downloads the page and asks the LLM for the job title and details."""
-        self.state.detection_pending = False
+        state, url, language = self.state, self.state.job_url, self.state.language
+        current = lambda: state.job_url == url and state.language == language  # noqa: E731 — not changed meanwhile
         try:
-            with self._ai_operation():
-                self.state.detected_position = self.detector.detect(self.state.job_url, self.state.language)
+            # Stays pending until done: a rerun meanwhile joins this detection instead of showing the page without it.
+            with self._ai_operation(f"detect|{language.code}|{url}"):
+                position = self.detector.detect(url, language)
+                if current():
+                    state.detected_position = position
+        except _StepJoined:
+            return
         except UsageLimitError as exc:
-            self.state.url_error = self._refused(exc)
+            if current():
+                state.url_error = self._refused(exc)
         except PositionDetectionError as exc:
-            self.state.url_error = exc.message
+            if current():
+                state.url_error = exc.message
+        finally:
+            if current():
+                state.detection_pending = False
 
     def clear_job_url(self) -> None:
         """Drop the link and the detected title so the user can type the title themselves."""
@@ -181,14 +248,25 @@ class InterviewController:
 
     def analyze_cv(self) -> None:
         """Slow: reads the PDF and asks the LLM for the candidate profile, in the app language."""
-        self.state.cv_pending = False
+        state, data, language = self.state, self.state.cv_data, self.state.language
+        current = lambda: state.cv_data is data and state.language == language  # noqa: E731 — not changed meanwhile
         try:
-            with self._ai_operation():
-                self.state.candidate_profile = self.cv_analyzer.analyze(self.state.cv_data, self.state.language)
+            # Stays pending until done: a rerun meanwhile joins this analysis instead of starting another one.
+            with self._ai_operation(f"cv|{language.code}|{id(data)}"):
+                profile = self.cv_analyzer.analyze(data, language)
+                if current():
+                    state.candidate_profile = profile
+        except _StepJoined:
+            return
         except UsageLimitError as exc:
-            self.state.cv_error = self._refused(exc)
+            if current():
+                state.cv_error = self._refused(exc)
         except CvAnalysisError as exc:
-            self.state.cv_error = exc.message
+            if current():
+                state.cv_error = exc.message
+        finally:
+            if current():
+                state.cv_pending = False
 
     def clear_cv(self) -> None:
         self.state.cv_name = ""
@@ -220,22 +298,37 @@ class InterviewController:
     def needs_cv_match(self, position_name: str, description: str = "") -> bool:
         """True when a CV is analysed and there is a position it hasn't been matched against yet."""
         target = self.match_target(position_name, description)
-        return bool(self.state.candidate_profile and target and self.state.cv_match_for != self._match_key(target))
+        if not (self.state.candidate_profile and target):
+            return False
+        key = self._match_key(target)
+        # Also while an earlier run of this session is matching: `match_cv` then waits for its result.
+        return self.state.cv_match_for != key or self._steps.is_running(f"match|{key}")
 
     def match_cv(self, position_name: str, description: str = "") -> None:
         """Slow: one LLM call. A failure is remembered for the same position too, so it isn't retried on every rerun."""
         target = self.match_target(position_name, description)
         if not (self.state.candidate_profile and target):
             return
+        state, key = self.state, self._match_key(target)
+        if self._steps.is_running(f"match|{key}"):
+            with self._steps.once(f"match|{key}"):  # wait for the earlier run's result
+                return
         self._reset_cv_match()
-        self.state.cv_match_for = self._match_key(target)
+        state.cv_match_for = key
+        current = lambda: state.cv_match_for == key  # noqa: E731 — no other match started meanwhile
         try:
-            with self._ai_operation():
-                self.state.cv_match = self.cv_matcher.match(self.state.candidate_profile, target, self.state.language)
+            with self._ai_operation(f"match|{key}"):
+                match = self.cv_matcher.match(state.candidate_profile, target, state.language)
+                if current():
+                    state.cv_match = match
+        except _StepJoined:
+            return
         except UsageLimitError as exc:
-            self.state.cv_match_error = self._refused(exc)
+            if current():
+                state.cv_match_error = self._refused(exc)
         except CvMatchError as exc:
-            self.state.cv_match_error = exc.message
+            if current():
+                state.cv_match_error = exc.message
 
     def current_cv_match(self, position_name: str, description: str = "") -> Optional[CvMatch]:
         """The match for the current CV and position, or None (no CV/position, or not computed for it yet)."""
@@ -293,15 +386,18 @@ class InterviewController:
     # ---------- spending limit ----------
 
     @contextmanager
-    def _ai_operation(self) -> Iterator[None]:
+    def _ai_operation(self, step: str) -> Iterator[None]:
         """Around every slow AI step: one at a time per visitor (`BusyError` otherwise). The limit itself is checked
         before every request, so a step with several requests runs until the limit is reached."""
-        if self.usage is None:
-            yield
-            return
-        with self.usage.operation():
-            yield
-        self.state.usage_notice, self.state.offer_access_code = None, False  # it worked: an old notice is stale
+        with self._steps.once(step) as first:
+            if not first:
+                raise _StepJoined  # an earlier run of this session did this very step and stored the result
+            if self.usage is None:
+                yield
+                return
+            with self.usage.operation(self._session):  # runs of this session take over; other tabs are refused
+                yield
+            self.state.usage_notice, self.state.offer_access_code = None, False  # it worked: an old notice is stale
 
     # Refusals that the limit panel explains (busy/unavailable are told at the step itself).
     LIMIT_KEYS = ("usage.limit_reached", "usage.elevated_limit_reached", "usage.service_limit_reached")
@@ -417,13 +513,17 @@ class InterviewController:
         """Generate the questions (slow LLM call), then go to the first question or back to start.
         The questions about the CV (if any) come first, then hard-skill and soft-skill ones."""
         try:
-            with self._ai_operation():
+            with self._ai_operation("questions"):
+                if self.state.stage != Stage.LOADING:
+                    return
                 questions = self.generator.generate(
                     self.state.position,
                     self.state.language,
                     profile=self.state.candidate_profile,
                     settings=self.state.settings,
                 )
+        except _StepJoined:
+            return
         except UsageLimitError as exc:
             self.state.error = self._refused(exc)
             self.state.stage = Stage.START
@@ -468,11 +568,13 @@ class InterviewController:
         answers that couldn't be evaluated before are sent again. Answers that can't be evaluated (API error, spending
         limit, another AI step running) are marked as such, so this never fails."""
         state = self.state
+        if state.stage != Stage.EVALUATING:
+            return
         questions = state.interviewer.questions
         previous = state.result.evaluations if state.result else [None] * len(questions)
         todo = [i for i, ev in enumerate(previous) if ev is None or not ev.is_evaluated]
         try:
-            with self._ai_operation():
+            with self._ai_operation("evaluate"):
                 fresh = self.evaluator.evaluate_all(
                     [questions[i] for i in todo],
                     state.position,
@@ -480,6 +582,8 @@ class InterviewController:
                     profile=state.candidate_profile,
                     answer_length=state.settings.answer_length,
                 ).evaluations
+        except _StepJoined:
+            return
         except UsageLimitError as exc:
             self._refused(exc)
             fresh = [Evaluation(questions[i], None, translate(state.language, "evaluation.failed")) for i in todo]
@@ -504,9 +608,11 @@ class InterviewController:
     def summarize(self) -> None:
         """Slow: one LLM call over all evaluations. A failure leaves the scores in place and is shown as a warning."""
         state = self.state
-        state.summary_pending = False
         try:
-            with self._ai_operation():
+            # Stays pending until done: a rerun meanwhile joins this summary instead of writing another one.
+            with self._ai_operation("summary"):
+                if not state.summary_pending:
+                    return
                 state.summary = self.summarizer.summarize(
                     state.result,
                     state.position,
@@ -514,10 +620,14 @@ class InterviewController:
                     profile=state.candidate_profile,
                     answer_length=state.settings.answer_length,
                 )
+        except _StepJoined:
+            return
         except UsageLimitError as exc:
             state.summary_error = self._refused(exc)
         except SummaryError as exc:
             state.summary_error = exc.message
+        finally:
+            state.summary_pending = False
 
     def retry_summary(self) -> None:
         """The summary failed and the candidate asked for another try (the view runs `summarize()` next)."""
@@ -542,4 +652,5 @@ class InterviewController:
     def restart(self) -> None:
         # The language, the interview settings and the model are the user's choices: kept for the next interview.
         state = self.state
-        self._store[self.STATE_KEY] = AppState(language=state.language, settings=state.settings, model=state.model)
+        self._state = AppState(language=state.language, settings=state.settings, model=state.model)
+        self._store[self.STATE_KEY] = self._state

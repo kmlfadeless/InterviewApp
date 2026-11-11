@@ -66,7 +66,13 @@ dict-like store).
   (`usage_store.py`: Upstash Redis REST, in-memory fallback). The controller puts it on every connector
   (`connector.usage`): `complete()` calls `check()` before each request and records the actual `usage.cost` after it
   (missing cost / unknown outcome → `UNKNOWN_COST_USD`; 4xx refusals are free). Totals are per UTC day. Each slow
-  controller step runs in `_ai_operation()` (per-visitor lock → `BusyError`). Services must re-raise `UsageLimitError`
+  controller step runs in `_ai_operation(step)` (per-visitor lock → `BusyError` for another tab). Streamlit's fast
+  reruns start a new run of a session while the old one is still in its request (link typed, then Fetch clicked), so:
+  a run asking for a step its session is already running joins it (`RunningSteps`: no second call, it waits for that
+  result, behind the step's own overlay); a different step takes the visitor lock over from its own session. Never
+  refuse a session's own reruns or make them wait for a *different* step. Pending flags stay set until the step ends,
+  and the controller keeps a plain reference to the `AppState` (`_state`): a replaced run raises `StopException` on
+  every `st.session_state` access but must still store its result. Services must re-raise `UsageLimitError`
   instead of wrapping it; the controller shows it in the step's error field and, for limit refusals, the limit panel
   (`views/components/usage_panel.py`: access code → `submit_access_code`, which retries the refused steps).
   The access code comes only from the `ACCESS_CODE` secret/env var — never put the real one in code or tests.

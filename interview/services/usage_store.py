@@ -62,9 +62,26 @@ class MemoryUsageStore:
             if self._get(key) == value:
                 del self._data[key]
 
+    def claim(self, key: str, value: str, ttl: int, owner: str) -> bool:
+        """Set `key` to `value` if it is absent or its value starts with `owner` (taken over); else leave it."""
+        with self._lock:
+            current = self._get(key)
+            if current is not None and not current.startswith(owner):
+                return False
+            self._put(key, value, ttl)
+            return True
+
 
 # Deletes the key only while it still holds our value (a lock that expired and was taken by someone else stays).
 _DELETE_IF_EQUALS = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end return 0"
+
+
+# Sets the key unless another owner holds it (the value doesn't start with ARGV[3]); returns 1 when set.
+_CLAIM = (
+    "local v = redis.call('get', KEYS[1]) "
+    "if v and string.sub(v, 1, string.len(ARGV[3])) ~= ARGV[3] then return 0 end "
+    "redis.call('set', KEYS[1], ARGV[1], 'EX', ARGV[2]) return 1"
+)
 
 
 class UpstashUsageStore:
@@ -108,6 +125,9 @@ class UpstashUsageStore:
 
     def delete_if_equals(self, key: str, value: str) -> None:
         self._pipeline(["EVAL", _DELETE_IF_EQUALS, 1, key, value])
+
+    def claim(self, key: str, value: str, ttl: int, owner: str) -> bool:
+        return int(self._pipeline(["EVAL", _CLAIM, 1, key, value, ttl, owner])[0] or 0) == 1
 
 
 def default_usage_store():

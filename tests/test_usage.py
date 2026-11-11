@@ -216,6 +216,29 @@ def test_one_operation_at_a_time_per_visitor(store, clock):
         pass
 
 
+def test_a_newer_run_of_the_same_session_takes_the_lock_over(store, clock):
+    """Streamlit's fast reruns: a run is replaced while its request is still running (link typed, then Fetch
+    clicked). The new run of that session isn't refused; another session (tab) of the visitor still is."""
+    g = guard(store, clock)
+    with g.operation("session-a"):  # the old run, still waiting for OpenRouter
+        with g.operation("session-a"):  # the newer run takes over
+            with pytest.raises(BusyError), g.operation("session-b"):
+                pass
+        # the old run ends after the newer one: the lock is already released, nothing to undo
+    with g.operation("session-b"):
+        pass
+
+
+def test_an_old_run_ending_keeps_the_lock_of_the_newer_run(store, clock):
+    g = guard(store, clock)
+    old = g.operation("session-a")
+    old.__enter__()
+    with g.operation("session-a"):
+        old.__exit__(None, None, None)  # the replaced run's request finishes first
+        with pytest.raises(BusyError), g.operation("session-b"):
+            pass
+
+
 def test_the_lock_is_released_after_an_error(store, clock):
     g = guard(store, clock)
     with pytest.raises(RuntimeError), g.operation():
@@ -333,6 +356,13 @@ class FakeUpstash:
                 return None
             self.data[args[0]] = args[1]
             return "OK"
+        if name == "EVAL" and "string.sub" in args[0]:  # claim: set unless another owner holds it
+            key, value, owner = args[2], args[3], args[5]
+            current = self.data.get(key)
+            if current is not None and not current.startswith(owner):
+                return 0
+            self.data[key] = value
+            return 1
         if name == "EVAL":
             key, value = args[2], args[3]
             if self.data.get(key) == value:
@@ -355,6 +385,10 @@ def test_upstash_store_runs_the_guard(clock):
     with g.operation():
         with pytest.raises(BusyError), g.operation():
             pass
+    with g.operation("session-a"):
+        with g.operation("session-a"):  # a newer run of the same session takes over
+            with pytest.raises(BusyError), g.operation("session-b"):
+                pass
     assert not any(k.startswith("usage:lock:") for k in upstash.data)
     assert ["EXPIRE", g._key("spent"), str(g._ttl())] in upstash.commands
 
@@ -407,6 +441,21 @@ def test_busy_visitor_is_told_at_the_step(controller):
         controller.analyze_cv()
     assert controller.state.cv_error.key == "usage.busy"
     assert not controller.limit_reached  # no access code panel for that
+
+
+def test_a_newer_run_of_the_same_session_is_not_refused(controller, store, clock):
+    """Typing a link, then clicking Fetch: Streamlit starts a second run while the first is still detecting."""
+    session_store = {}
+    first = InterviewController(session_store, detector=FakeDetector(), usage=guard(store, clock))
+    second = InterviewController(session_store, detector=FakeDetector(), usage=guard(store, clock))
+    other_tab = InterviewController({}, detector=FakeDetector(), usage=guard(store, clock))
+    with first.usage.operation(first._session):  # the first run's detection is still running
+        other_tab.submit_job_url("https://example.com/job")
+        other_tab.detect_position()
+        second.submit_job_url("https://example.com/job")
+        second.detect_position()
+    assert second.state.url_error is None and second.state.detected_position is not None
+    assert other_tab.state.url_error.key == "usage.busy"
 
 
 def test_refused_question_generation_returns_to_start(controller):
