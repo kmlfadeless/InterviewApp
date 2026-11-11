@@ -1,6 +1,7 @@
 """Daily spending limits: accounting, UTC reset, access code, operation lock, the Upstash store and the wiring."""
 
 import json
+import threading
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -407,6 +408,124 @@ def test_busy_visitor_is_told_at_the_step(controller):
         controller.analyze_cv()
     assert controller.state.cv_error.key == "usage.busy"
     assert not controller.limit_reached  # no access code panel for that
+
+
+class SlowGenerator(FakeGenerator):
+    """Blocks inside `generate` until `release` is set, like a slow LLM call."""
+
+    def __init__(self):
+        super().__init__()
+        self.inside, self.release = threading.Event(), threading.Event()
+
+    def generate(self, *args, **kwargs):
+        self.inside.set()
+        assert self.release.wait(5)
+        return super().generate(*args, **kwargs)
+
+
+def test_rerun_of_the_same_session_waits_for_its_running_step(controller):
+    """Streamlit's fast reruns start a new run of the session while the old one is still in its LLM call: the new
+    run must wait for the result instead of being told another AI step is running (or making the call twice)."""
+    controller.generator = SlowGenerator()
+    controller.start("Dev")
+    first = threading.Thread(target=controller.load_questions)
+    first.start()
+    assert controller.generator.inside.wait(5)
+    assert controller.ai_step_running
+
+    # The new run (same session store) reaches the same step while the first one is still generating.
+    rerun = InterviewController(controller._store, generator=controller.generator, usage=controller.usage)
+    second = threading.Thread(target=rerun.load_questions)
+    second.start()
+    second.join(0.2)
+    assert second.is_alive()  # waiting, not refused
+    controller.generator.release.set()
+    first.join(5)
+    second.join(5)
+
+    assert len(controller.generator.calls) == 1
+    assert controller.state.stage == Stage.QUESTION and controller.state.error is None
+    assert not controller.ai_step_running
+
+
+class StoppedRun(Exception):
+    """Stands in for Streamlit's `StopException`."""
+
+
+class SessionStore(dict):
+    """`st.session_state` as a stopped run sees it: once a newer run of the session has started (fast reruns), every
+    access raises."""
+
+    stopped = False
+
+    def __getitem__(self, key):
+        if self.stopped:
+            raise StoppedRun
+        return super().__getitem__(key)
+
+    def __setitem__(self, key, value):
+        if self.stopped:
+            raise StoppedRun
+        super().__setitem__(key, value)
+
+
+class SlowCvAnalyzer(FakeCvAnalyzer):
+    """Blocks inside `analyze` until `release` is set, like a slow LLM call."""
+
+    def __init__(self):
+        super().__init__()
+        self.inside, self.release = threading.Event(), threading.Event()
+
+    def analyze(self, *args, **kwargs):
+        self.inside.set()
+        assert self.release.wait(5)
+        return super().analyze(*args, **kwargs)
+
+
+def test_step_of_a_stopped_run_still_stores_its_result_and_releases_the_lock(store, clock):
+    """The user types while the CV is analysed: Streamlit starts a new run and stops the old one, whose session state
+    access raises from then on. The old run must still store the profile and release the lock — else the new run
+    waits behind "Finishing the previous step…" for good."""
+    session = SessionStore()
+    analyzer = SlowCvAnalyzer()
+    old_run = InterviewController(session, cv_analyzer=analyzer, usage=guard(store, clock))
+    old_run.submit_cv("cv.pdf", b"%PDF")
+    errors = []
+
+    def analyze():
+        try:
+            old_run.analyze_cv()
+        except StoppedRun as exc:  # Streamlit ends the stopped run with it; nothing else may go wrong
+            errors.append(exc)
+
+    thread = threading.Thread(target=analyze)
+    thread.start()
+    assert analyzer.inside.wait(5)
+    new_run = InterviewController(session, cv_analyzer=analyzer, usage=guard(store, clock))
+    assert new_run.ai_step_running
+    session.stopped = True  # the newer run has started: the old one may no longer touch the session state
+    analyzer.release.set()
+    thread.join(5)
+
+    session.stopped = False
+    assert not errors
+    assert not new_run.ai_step_running  # the waiting run can go on
+    assert new_run.state.candidate_profile is not None  # and finds the result it waited for
+
+
+def test_restart_replaces_the_state_the_controller_works_on():
+    controller = InterviewController({})
+    controller.state.job_url = "https://example.com/job"
+    controller.restart()
+    assert controller.state.job_url == "" and controller.state is controller._store[InterviewController.STATE_KEY]
+
+
+def test_another_session_with_the_same_ip_is_still_refused(controller, store, clock):
+    other_tab = InterviewController({}, cv_analyzer=FakeCvAnalyzer(), usage=guard(store, clock))
+    other_tab.submit_cv("cv.pdf", b"%PDF")
+    with controller._ai_operation():
+        other_tab.analyze_cv()
+    assert other_tab.state.cv_error.key == "usage.busy"
 
 
 def test_refused_question_generation_returns_to_start(controller):

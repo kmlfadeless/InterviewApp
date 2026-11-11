@@ -67,6 +67,8 @@
 
   "loading.title": "Готовим ваше собеседование",
   "loading.message": "Создаём вопросы для: {target}…",
+  "waiting.title": "Минутку, пожалуйста",
+  "waiting.message": "Завершаем предыдущий шаг…",
   "loading.general_target": "общее собеседование",
 
   "evaluating.title": "Оцениваем ваши ответы",
