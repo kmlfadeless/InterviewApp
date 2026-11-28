@@ -89,7 +89,8 @@ class UsageGuard:
         self.limits = limits or UsageLimits.from_env()
         self.clock = clock
         # Without an IP (localhost, or a proxy that hides it) visitors share one "unknown" budget: the safe side.
-        raw = (ip_address or "unknown").encode("utf-8")
+        # Anything but a string (e.g. Streamlit's test harness on newer Pythons) counts as unknown too.
+        raw = (ip_address if isinstance(ip_address, str) and ip_address else "unknown").encode("utf-8")
         self.visitor = hmac.new(self.limits.hash_salt.encode("utf-8"), raw, hashlib.sha256).hexdigest()[:32]
 
     # ---------- keys, all per UTC day ----------
