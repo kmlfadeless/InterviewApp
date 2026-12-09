@@ -11,8 +11,8 @@ vollständige Anschrift: [Impressum](https://lozhkin.dev/de/impressum/). Ein Dat
 
 ## 2. Worum es geht
 
-InterviewApp ist ein nicht-kommerzielles, experimentelles Lernprojekt, entstanden während meiner Weiterbildung im
-Bereich KI-Engineering. Sie können damit Vorstellungsgespräche üben: Die App erzeugt mit Hilfe von KI-Modellen Fragen,
+InterviewApp ist ein nicht-kommerzielles, experimentelles Lernprojekt, entstanden während einer
+Weiterbildung. Sie können damit Vorstellungsgespräche üben: Die App erzeugt mit Hilfe von KI-Modellen Fragen,
 bewertet Ihre Antworten und gibt Hinweise. **Sie interagieren dabei mit einem KI-System.** Die Ergebnisse können
 fehlerhaft sein und sind keine professionelle Beurteilung; die App ist nicht für Personalentscheidungen gedacht.
 

@@ -11,7 +11,7 @@ from interview.services.usage_guard import UsageGuard, UsageLimits
 from interview.services.usage_store import default_usage_store
 from interview.views import evaluating_view, loading_view, privacy_view, question_view, results_view, start_view
 from interview.views.components import GLOBAL_CSS
-from interview.views.components.legal import PRIVACY_PAGE, ai_notice, footer
+from interview.views.components.legal import PRIVACY_PAGE, ai_notice, footer, noindex
 
 VIEWS = {
     Stage.START: start_view.render,
@@ -23,6 +23,7 @@ VIEWS = {
 
 st.set_page_config(page_title="AI Interview", page_icon="💼", layout="centered")
 st.html(GLOBAL_CSS)
+noindex()
 
 # The privacy notice is its own page (linked from every screen, opens in a new tab): no AI, no session data.
 if st.query_params.get("page") == PRIVACY_PAGE:

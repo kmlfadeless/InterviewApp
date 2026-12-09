@@ -16,6 +16,23 @@ IMPRESSUM_URLS = {
 # The privacy notice is a page of this app (see `privacy_view`): German is binding, English a translation.
 PRIVACY_PAGE = "privacy"
 
+# The app is a demo and must not appear in search engines (no page of it). Streamlit has no setting for <head>, so the
+# tag is added from the page; the self-hosted server also sends `X-Robots-Tag` and has it in the HTML it serves.
+ROBOTS = "noindex, nofollow, noarchive, nosnippet, noimageindex"
+_NOINDEX_JS = f"""<script>
+(() => {{
+  const head = document.head;
+  let tag = head.querySelector('meta[name="robots"]');
+  if (!tag) {{ tag = document.createElement("meta"); tag.name = "robots"; head.prepend(tag); }}
+  tag.content = "{ROBOTS}";
+}})();
+</script>"""
+
+
+def noindex() -> None:
+    """Ask search engines not to index or follow any page of the app (every page calls this first)."""
+    st.html(_NOINDEX_JS, unsafe_allow_javascript=True)
+
 
 def privacy_url(language: Language) -> str:
     """Relative link to the privacy notice in the language closest to `language` (opens in a new tab: Streamlit
