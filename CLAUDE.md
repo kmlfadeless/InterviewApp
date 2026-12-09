@@ -80,7 +80,7 @@ dict-like store).
   The access code comes only from the `ACCESS_CODE` secret/env var — never put the real one in code or tests.
 - Legal and privacy (every screen, `views/components/legal.py`): `ai_notice` at the top (educational AI demo, AI can be
   wrong, not a professional assessment; Art. 50 AI Act) and `footer` at the bottom (Impressum on lozhkin.dev — never copy
-  the postal address here —, privacy notice, GitHub, "Clear my data" → `controller.clear_session()` plus widget state).
+  the postal address here —, privacy notice, "Clear my data" → `controller.clear_session()` plus widget state).
   The privacy notice is `?page=privacy&lang=de|en` (`views/privacy_view.py`, text in `legal/privacy_<de|en>.md`, German
   binding). Its text describes this deployment's hosting and data flows: each branch (`main` = VPS,
   `streamlit-cloud` = Community Cloud) has its own text — keep it true when infrastructure, models or data flows change.

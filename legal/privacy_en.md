@@ -125,4 +125,4 @@ Data Protection and Freedom of Information, Alt-Moabit 59–61, 10555 Berlin,
 You are not obliged to provide any data. Without the content in section 4 the AI features cannot be used; without a CV
 the app works fully, only without questions about the CV.
 
-See also: [Legal notice](https://lozhkin.dev/legal-notice/) · [Source code](https://github.com/kmlfadeless/InterviewApp)
+See also: [Legal notice](https://lozhkin.dev/legal-notice/)

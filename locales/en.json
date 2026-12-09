@@ -178,7 +178,6 @@
   "legal.notice": "**Educational AI demo:** a non-commercial, experimental learning project for practising job interviews on your own. You are interacting with an AI system. Its questions, scores and advice can be wrong, are not a professional assessment of a candidate and don't guarantee success in an interview, so judge them critically. What you enter is sent to external AI providers via OpenRouter ([privacy notice]({privacy})).",
   "legal.impressum": "Legal notice",
   "legal.privacy": "Privacy",
-  "legal.source": "Source code (GitHub)",
   "legal.clear_session": "Clear my data",
   "legal.clear_session_help": "Removes your CV, job details, answers and results from this session.",
   "legal.session_cleared": "Your session data was cleared."
