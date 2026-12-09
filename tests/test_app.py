@@ -58,7 +58,7 @@ def _evaluation_calls(llm):
     return [c for c in llm.call_args_list if "Candidate's answer" in c.args[1] and c not in _summary_calls(llm)]
 
 
-def _reply(system, user, temperature=1.0):
+def _reply(system, user, temperature=1.0, max_tokens=None):
     """Summary calls get a summary, evaluation calls an evaluation, everything else the question list."""
     if user.startswith(SUMMARY_PREFIX):
         return SUMMARY
@@ -204,7 +204,7 @@ def test_language_switch_translates_ui_and_prompt(at, llm):
 def test_model_cards_choose_the_llm():
     models = []  # the model of the connector each LLM call went through
 
-    def reply(self, system, user, temperature=1.0):
+    def reply(self, system, user, temperature=1.0, max_tokens=None):
         models.append(self.model)
         return _reply(system, user, temperature)
 
@@ -291,7 +291,7 @@ CHOICE_QUESTIONS = json.dumps(
 
 
 def test_super_easy_interview_with_choices_and_code_review(at, llm):
-    llm.side_effect = lambda system, user, temperature=1.0: (
+    llm.side_effect = lambda system, user, temperature=1.0, max_tokens=None: (
         EVALUATION if "Candidate's answer" in user else CHOICE_QUESTIONS
     )
     at.slider(key="hard_questions_slider").set_value(2)
@@ -347,7 +347,7 @@ CV_REPLY = json.dumps(
 MATCH_REPLY = json.dumps({"score": 64, "summary": "Good Python, little cloud."})
 
 
-def _cv_reply(system, user, temperature=1.0):
+def _cv_reply(system, user, temperature=1.0, max_tokens=None):
     if user.startswith("CV text:"):
         return CV_REPLY
     if user.startswith("Rate how well this CV matches"):
@@ -442,7 +442,7 @@ def test_chosen_model_is_used_by_every_llm_step(model):
         "summary": SUMMARY,
     }
 
-    def reply(self, system, user, temperature=1.0):
+    def reply(self, system, user, temperature=1.0, max_tokens=None):
         calls.append((_step(user), self.model))
         return replies[_step(user)]
 
@@ -483,7 +483,7 @@ def test_chosen_model_is_used_by_every_llm_step(model):
 
 
 def test_failed_summary_shows_warning_and_can_be_retried(at, llm):
-    def failing(system, user, temperature=1.0):
+    def failing(system, user, temperature=1.0, max_tokens=None):
         if user.startswith(SUMMARY_PREFIX):
             raise RuntimeError("API down")
         return _reply(system, user, temperature)

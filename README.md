@@ -1,62 +1,125 @@
 # AI Interview
 
-A Streamlit interview practice app with optional job posting and CV analysis.
+**Practise a job interview with an AI interviewer, get every answer scored and leave with concrete advice.**
+
+An educational, experimental project built during an AI engineering
+course. You talk to an AI: its questions, scores and advice can be wrong, and they are not a professional
+assessment of your skills.
+
+| Version | URL | Branch |
+| --- | --- | --- |
+| Self-hosted (this branch) | https://interview.lozhkin.dev | `main` |
+| Streamlit Community Cloud | https://interview-kml.streamlit.app | `streamlit-cloud` |
+
+## What it does
+
+1. **Describe the job**: type a title (and optionally the job description).
+2. **Add a CV (optional)**: upload a PDF, or try the fictional demo CV. The CV is turned into a skills profile, which
+   tailors the questions and gives a 0–100 match score against the position.
+3. **Tune the interview**: how many CV, hard-skill (including code reviews of planted bugs) and soft-skill questions,
+   the expected answer length (down to "super easy" multiple choice) and one of three models.
+4. **Answer** in English, German, Ukrainian or Russian; everything the AI produces follows the app language.
+5. **Get results**: a 0–10 score per answer with mistakes and an expected answer, an overall score, a summary with
+   strengths, recurring problems and practical advice, and a PDF of the whole interview.
+
+## Architecture
+
+```
+app.py                       entry point: visitor IP, usage guard, routing (privacy page / stages)
+interview/
+  views/                     Streamlit pages and components (the only layer that imports Streamlit)
+  controllers/               InterviewController: state machine over st.session_state, no widgets
+  services/                  LLM steps (generator, evaluator, CV analyser/matcher, summariser), PDF, usage guard
+  models/                    plain data classes (questions, settings, results, LLM models)
+prompts/*.md                 every LLM prompt, with {language} placeholders
+locales/<en|de|uk|ru>.json   UI texts (same keys in all four)
+legal/privacy_<de|en>.md     the privacy notice of this deployment
+```
+
+MVC with one dependency direction (views → controller → services → models). Every LLM step is a single call through
+[OpenRouter](https://openrouter.ai) returning JSON; answers are evaluated in parallel; multiple-choice answers are
+scored locally. More detail for contributors: [CLAUDE.md](CLAUDE.md).
+
+**Models** (fast, non-reasoning, all four languages): GPT-6 Luna (default), Mistral Small 4, Claude Haiku 5.5.
+
+## Cost control
+
+A public demo with a paid API needs hard limits. Every request:
+
+- takes one of a fixed number of slots per container (`LLM_MAX_CONCURRENT_REQUESTS`), has a timeout and no hidden retries;
+- has a `max_tokens` cap per step and a `provider.max_price` cap at the model's list price, so its worst-case cost is known;
+- **reserves** that worst-case cost atomically against two daily budgets before it is sent, and is settled to the
+  actual `usage.cost` afterwards:
+  - per visitor: $0.10/day, or $1.00/day after entering the access code;
+  - the whole app: $1.00/day, which no access code can lift.
+
+The counters live in MariaDB (transactions with `SELECT … FOR UPDATE`, survive restarts). Visitors are stored only as
+a daily-rotating salted HMAC of their IP; counters expire after two days. When a budget is used up the app says so and,
+where it helps, offers the access-code field. The OpenRouter key's own credit limit is the last safeguard.
+
+## Privacy and safety
+
+- An AI notice on every screen; a footer with the [Impressum](https://lozhkin.dev/legal-notice/), the privacy notice
+  (`?page=privacy`, German binding, English translation), the source and a **Clear my data** button.
+- CV upload needs explicit consent (unticked by default) after a notice that the text goes via OpenRouter to the model
+  provider; unticking discards the CV and everything derived from it. A fictional demo CV works without consent.
+- Nothing is stored on disk or in the database except the spending counters: CVs, answers, prompts and results live
+  only in the browser session's memory. Logs contain error types only; visitors never see exception details.
+- OpenRouter is asked for zero-data-retention endpoints that don't collect data (`zdr`, `data_collection: deny`).
+- Fetching job postings by URL is disabled here (`JOB_URL_FETCH_ENABLED`): even with its private-address checks on
+  every redirect, a server-side fetcher is an SSRF/DNS-rebinding surface. The Cloud version keeps it.
+- Streamlit telemetry is off.
+
+## Deployment (self-hosted)
+
+Push to `main` → GitHub Actions runs ruff and pytest → builds the image (`Dockerfile`, uv, non-root) → pushes it to
+GHCR → SSHs to the VPS with a key that can only run one deploy command, passing the image digest and the secrets on
+stdin → the server pulls by digest, starts it with `docker compose up --wait` and rolls back if it doesn't become
+healthy → the workflow checks the public health endpoint.
+
+On the server (managed by Ansible in a separate infrastructure repository): nginx with Let's Encrypt, WebSockets,
+per-client rate limits and an overwritten `X-Real-IP`; the container on loopback only, read-only, all capabilities
+dropped, CPU/memory/pid limits, restarted after a reboot; its own database and user in an existing MariaDB, reached over
+an internal Docker network, with no public port.
 
 ## Run locally
 
-Install Python 3.9 or newer and [uv](https://docs.astral.sh/uv/), then run:
+Install Python 3.12 and [uv](https://docs.astral.sh/uv/), then:
 
 ```sh
 uv sync --dev
 uv run streamlit run app.py
 ```
 
-Set `OPENROUTER_API_KEY` in a local `.env` file for AI features.
+Settings come from environment variables or a git-ignored `.env` (`KEY=value` lines):
 
-## Spending limits
-
-Every OpenRouter request counts against a daily budget per visitor IP (reset at 00:00 UTC): $0.10, or $1.00 in
-total after entering the access code. An app-wide daily cap applies on top, and the OpenRouter key's own credit limit
-(set on openrouter.ai) remains the last safeguard. Locally, put the settings in `.env` (git-ignored, `KEY=value`
-lines). On Streamlit Community Cloud `.env` isn't deployed: paste the same keys into app settings → Secrets (TOML,
-values in quotes); Streamlit turns root-level secrets into environment variables, so the app reads both the same way.
-
-```toml
-OPENROUTER_API_KEY = "..."
-ACCESS_CODE = "..."               # never commit it; without it no access code can be entered
-USAGE_HASH_SALT = "any long random string"  # visitors are stored as salted IP hashes
-UPSTASH_REDIS_REST_URL = "https://<name>.upstash.io"  # free Upstash Redis database, REST API
-UPSTASH_REDIS_REST_TOKEN = "..."
+```sh
+OPENROUTER_API_KEY=...            # required for the AI features
+ACCESS_CODE=...                   # optional; without it no access code can be entered
+USAGE_HASH_SALT=...               # any long random string
 # Optional, defaults shown:
-# DAILY_LIMIT_USD = "0.10"
-# ELEVATED_DAILY_LIMIT_USD = "1.00"
-# SERVICE_DAILY_LIMIT_USD = "5.00"
-# UNKNOWN_COST_USD = "0.01"       # charged when a request's cost can't be known
+# DAILY_LIMIT_USD=0.10
+# ELEVATED_DAILY_LIMIT_USD=1.00
+# SERVICE_DAILY_LIMIT_USD=1.00
+# LLM_MAX_CONCURRENT_REQUESTS=8
+# LLM_TIMEOUT_SECONDS=90
+# OPENROUTER_ZDR=true             # false allows non-ZDR endpoints
+# JOB_URL_FETCH_ENABLED=false     # true shows the job-link field
+# TRUSTED_PROXY_IP_HEADER=        # e.g. X-Real-IP, only behind a proxy that overwrites it
+# USAGE_DB_HOST= USAGE_DB_PORT=3306 USAGE_DB_NAME=interview_app USAGE_DB_USER=interview_app USAGE_DB_PASSWORD=
 ```
 
-Without the Upstash settings the counters live in memory: fine for local runs, but they reset on every restart.
+Without `USAGE_DB_HOST` the counters live in memory and reset on restart, which is fine locally.
 
 ## Development checks
 
-Install the Git hooks once per checkout:
-
 ```sh
-uv run pre-commit install
-```
-
-Run every hook or the individual Python checks:
-
-```sh
+uv run pre-commit install         # once per checkout
 uv run pre-commit run --all-files
 uv run ruff check .
 uv run ruff format --check .
-uv run pytest
+uv run pytest                     # no network or API key needed
 ```
 
-Hooks use the tool versions in `uv.lock`. Ruff checks Python errors, unused imports,
-import order, Python modernization, and common bug patterns. It also formats Python
-with a 120-character target line length. Python 3.9 compatibility is retained;
-`Optional` and `Union` annotations remain supported. Other hooks validate JSON,
-YAML and TOML, reject merge markers, and normalize whitespace and final newlines.
-Lint and formatting hooks can edit files; review and stage their changes before
-committing again. Tests run separately so commits stay fast.
+Ruff lints and formats Python (120 characters); other hooks validate JSON, YAML and TOML. `requires-python` stays
+`>=3.9`, so the code avoids 3.10+ syntax.

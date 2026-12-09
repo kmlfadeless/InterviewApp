@@ -1,4 +1,5 @@
 import logging
+import os
 import secrets
 import threading
 from collections.abc import Iterator, MutableMapping
@@ -161,6 +162,9 @@ class InterviewController:
         self.cv_matcher = cv_matcher or CvMatcher()
         self.summarizer = summarizer or InterviewSummarizer()
         self.usage = usage  # the visitor's spending limit (None: unlimited, e.g. in tests)
+        # Reading job postings from a link fetches arbitrary URLs from the server. On the VPS that is off by default
+        # (SSRF / DNS rebinding towards the server's private services): candidates paste the description instead.
+        self.job_url_enabled = os.getenv("JOB_URL_FETCH_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
         if self.STATE_KEY not in store:
             store[self.STATE_KEY] = AppState()
         if self.SESSION_KEY not in store:
@@ -218,6 +222,9 @@ class InterviewController:
     def detect_position(self) -> None:
         """Slow: validates the link, downloads the page and asks the LLM for the job title and details."""
         state, url, language = self.state, self.state.job_url, self.state.language
+        if not self.job_url_enabled:
+            self.clear_job_url()
+            return
         current = lambda: state.job_url == url and state.language == language  # noqa: E731 — not changed meanwhile
         try:
             # Stays pending until done: a rerun meanwhile joins this detection instead of showing the page without it.

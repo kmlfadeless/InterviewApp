@@ -30,6 +30,7 @@ class PositionDetector:
     MAX_SUMMARY_LENGTH = 500
     MAX_ITEM_LENGTH = 200  # one requirement / responsibility
     MAX_LIST_ITEMS = 12
+    MAX_TOKENS = 2_000
 
     def __init__(
         self,
@@ -47,7 +48,9 @@ class PositionDetector:
         url = JobUrl.parse(raw_url)  # no network, no tokens
         page = self.fetcher.fetch(url)  # no tokens
         try:
-            reply = self.connector.complete(self._system_prompt(language), self._user_prompt(page), temperature=0)
+            reply = self.connector.complete(
+                self._system_prompt(language), self._user_prompt(page), temperature=0, max_tokens=self.MAX_TOKENS
+            )
         except UsageLimitError:  # spending limit or busy: the controller tells the visitor
             raise
         except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side

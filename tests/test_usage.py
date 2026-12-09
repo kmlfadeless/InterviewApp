@@ -1,6 +1,5 @@
-"""Daily spending limits: accounting, UTC reset, access code, operation lock, the Upstash store and the wiring."""
+"""Daily spending limits: reservations, UTC reset, access code, operation lock, the stores and the wiring."""
 
-import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -20,10 +19,10 @@ from interview.models import AnswerLength, Evaluation, InterviewResult
 from interview.services import OpenRouterConnector
 from interview.services.openrouter import response_cost
 from interview.services.usage_guard import AccessCodeResult, UsageGuard, UsageLimits
-from interview.services.usage_store import MemoryUsageStore, UpstashUsageStore
+from interview.services.usage_store import MariaDbUsageStore, MemoryUsageStore
 from tests.conftest import FakeCvAnalyzer, FakeDetector, FakeGenerator
 
-LIMITS = UsageLimits(access_code="Open Sesame", hash_salt="pepper")
+LIMITS = UsageLimits(access_code="Open Sesame", hash_salt="pepper", service=5.00)  # app-wide cap tested separately
 NOON = datetime(2026, 11, 6, 12, 0, tzinfo=timezone.utc)
 
 
@@ -55,30 +54,32 @@ def guard(store, clock=None, ip="203.0.113.7", limits=LIMITS) -> UsageGuard:
 def test_requests_are_allowed_below_the_limit_and_refused_at_it(store, clock):
     g = guard(store, clock)
     g.check()
-    g.record(0.06)
+    g.settle(g.reserve(0.06), cost=0.06)
     g.check()  # $0.06 < $0.10
-    g.record(0.04)  # reaches $0.10 exactly
+    g.settle(g.reserve(0.04), cost=0.04)  # reaches $0.10 exactly
     with pytest.raises(BudgetExceededError) as info:
         g.check()
     assert info.value.message == Message("usage.limit_reached", {"limit": "0.10"})
     assert info.value.offer_access_code
 
 
-def test_a_request_may_overshoot_but_the_next_one_is_refused(store, clock):
+def test_a_reservation_that_could_overshoot_is_refused(store, clock):
     g = guard(store, clock)
-    g.record(0.09)
-    g.check()  # still below: allowed, no cost prediction
-    g.record(0.05)
-    assert g.status()[0] == pytest.approx(0.14)
+    first = g.reserve(0.06)  # e.g. two answers evaluated in parallel
     with pytest.raises(BudgetExceededError):
-        g.check()
+        g.reserve(0.06)  # $0.12 would be over the limit: refused before it is sent
+    second = g.reserve(0.04)
+    assert g.status()[0] == pytest.approx(0.10)
+    g.settle(first, cost=0.01)  # the actual cost replaces the reservation
+    g.settle(second, cost=0.02)
+    assert g.status()[0] == pytest.approx(0.03)
 
 
-def test_unknown_cost_is_charged_not_ignored(store, clock):
+def test_unknown_cost_keeps_the_reservation_charged(store, clock):
     g = guard(store, clock)
-    g.record(None)
-    g.record(-1)
-    assert g.status()[0] == pytest.approx(2 * LIMITS.unknown_cost)
+    g.settle(g.reserve(0.02), cost=None)
+    g.settle(g.reserve(0.02), cost=-1)
+    assert g.status()[0] == pytest.approx(0.04)
 
 
 def _status_error(status: int) -> openai.APIStatusError:
@@ -88,38 +89,42 @@ def _status_error(status: int) -> openai.APIStatusError:
 
 def test_failed_requests_are_charged_only_when_the_cost_is_unknown(store, clock):
     g = guard(store, clock)
-    g.record_failure(_status_error(400))  # refused by OpenRouter: not billed
-    g.record_failure(_status_error(404))
-    g.record_failure(BudgetExceededError("usage.limit_reached"))  # never sent
-    assert g.status()[0] == 0
-    g.record_failure(_status_error(502))  # may have been processed
-    g.record_failure(openai.APITimeoutError(request=httpx.Request("POST", "https://openrouter.ai")))
-    assert g.status()[0] == pytest.approx(2 * LIMITS.unknown_cost)
+    g.settle(g.reserve(0.01), error=_status_error(400))  # refused by OpenRouter: not billed
+    g.settle(g.reserve(0.01), error=_status_error(404))
+    g.settle(g.reserve(0.01), error=BudgetExceededError("usage.limit_reached"))  # never sent
+    assert g.status()[0] == pytest.approx(0)
+    g.settle(g.reserve(0.01), error=_status_error(502))  # may have been processed: the reservation stays
+    g.settle(g.reserve(0.01), error=openai.APITimeoutError(request=httpx.Request("POST", "https://openrouter.ai")))
+    assert g.status()[0] == pytest.approx(0.02)
 
 
 def test_visitors_have_separate_budgets_and_unknown_ips_share_one(store, clock):
-    guard(store, clock, ip="203.0.113.7").record(0.10)
+    guard(store, clock, ip="203.0.113.7")._add(0.10)
     guard(store, clock, ip="198.51.100.1").check()
-    guard(store, clock, ip=None).record(0.10)
+    guard(store, clock, ip=None)._add(0.10)
     with pytest.raises(BudgetExceededError):
         guard(store, clock, ip=None).check()
 
 
 def test_the_app_wide_cap_stops_everyone(store, clock):
     limits = UsageLimits(service=0.15, access_code="x")
-    guard(store, clock, ip="a", limits=limits).record(0.08)
-    guard(store, clock, ip="b", limits=limits).record(0.08)
+    guard(store, clock, ip="a", limits=limits).reserve(0.08)
+    guard(store, clock, ip="b", limits=limits).reserve(0.07)
     with pytest.raises(ServiceBudgetExceededError) as info:
-        guard(store, clock, ip="c", limits=limits).check()
+        guard(store, clock, ip="c", limits=limits).reserve(0.01)
     assert not info.value.offer_access_code  # an access code can't help
+    elevated = guard(store, clock, ip="d", limits=limits)
+    elevated.unlock("x")
+    with pytest.raises(ServiceBudgetExceededError):  # not even with an access code
+        elevated.reserve(0.01)
 
 
 def test_spending_resets_at_utc_midnight(store):
     clock = Clock(datetime(2026, 11, 6, 23, 59, 59, tzinfo=timezone.utc))
     g = guard(store, clock)
-    g.record(0.10)
+    g._add(0.10)
     assert g.unlock("open sesame")[0] == AccessCodeResult.ACCEPTED
-    g.record(1.00)
+    g._add(1.00)
     with pytest.raises(BudgetExceededError):
         g.check()
     clock.now += timedelta(seconds=1)  # 00:00:00 UTC
@@ -137,9 +142,11 @@ def test_the_day_is_utc_whatever_the_local_time_zone(store):
 
 def test_no_ip_or_interview_content_is_stored(store, clock):
     g = guard(store, clock, ip="203.0.113.7")
-    g.record(0.01)
+    g._add(0.01)
     g.unlock("wrong")
     assert all("203.0.113.7" not in key for key in store._data)
+    tomorrow = guard(store, Clock(NOON + timedelta(days=1)), ip="203.0.113.7")
+    assert tomorrow.visitor != g.visitor  # the hashes of different days can't be linked
     assert {value for value, _ in store._data.values()} <= {"0.01", "1"}
 
 
@@ -158,11 +165,11 @@ def test_wrong_access_codes(store, clock, code):
 
 def test_elevated_limit_is_one_dollar_in_total(store, clock):
     g = guard(store, clock)
-    g.record(0.10)
+    g._add(0.10)
     g.unlock("Open Sesame")
-    g.record(0.85)  # $0.95 in total
+    g._add(0.85)  # $0.95 in total
     g.check()
-    g.record(0.05)  # $1.00 in total, not $1.10
+    g._add(0.05)  # $1.00 in total, not $1.10
     with pytest.raises(BudgetExceededError) as info:
         g.check()
     assert info.value.message == Message("usage.elevated_limit_reached", {"limit": "1.00"})
@@ -187,7 +194,7 @@ def test_attempts_left_are_reported(store, clock):
 def test_no_access_code_configured(store, clock):
     g = guard(store, clock, limits=UsageLimits())
     assert g.unlock("Open Sesame") == (AccessCodeResult.UNAVAILABLE, 0)
-    g.record(0.10)
+    g._add(0.10)
     with pytest.raises(BudgetExceededError) as info:
         g.check()
     assert not info.value.offer_access_code
@@ -280,7 +287,7 @@ def test_connector_records_the_actual_cost(store, clock):
 
 def test_connector_refuses_before_sending_when_the_limit_is_reached(store, clock):
     g = guard(store, clock)
-    g.record(0.10)
+    g._add(0.10)
     connector, calls = _connector(g, _reply(0.01))
     with pytest.raises(BudgetExceededError):
         connector.complete("s", "u")
@@ -289,13 +296,27 @@ def test_connector_refuses_before_sending_when_the_limit_is_reached(store, clock
 
 def test_connector_charges_missing_cost_and_failed_requests(store, clock):
     g = guard(store, clock)
-    _connector(g, SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="x"))]))[0].complete(
-        "s", "u"
-    )
-    assert g.status()[0] == pytest.approx(LIMITS.unknown_cost)
+    connector, _ = _connector(g, SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="x"))]))
+    connector.complete("s", "u", max_tokens=500)
+    worst_case = connector.max_cost("s", "u", 500)
+    assert g.status()[0] == pytest.approx(worst_case)
     with pytest.raises(openai.APIStatusError):
-        _connector(g, error=_status_error(503))[0].complete("s", "u")
-    assert g.status()[0] == pytest.approx(2 * LIMITS.unknown_cost)
+        _connector(g, error=_status_error(503))[0].complete("s", "u", max_tokens=500)
+    assert g.status()[0] == pytest.approx(2 * worst_case)
+
+
+def test_connector_bounds_and_routes_every_request(store, clock):
+    connector, calls = _connector(guard(store, clock), _reply(0.001))
+    connector.model = "mistralai/mistral-small-2603"
+    connector.complete("s", "u", max_tokens=700)
+    sent = calls[0]
+    assert sent["max_tokens"] == 700
+    assert sent["extra_body"]["provider"] == {
+        "max_price": {"prompt": 0.15, "completion": 0.6},
+        "zdr": True,
+        "data_collection": "deny",
+    }
+    assert sent["extra_body"]["reasoning"] == {"effort": "none"}
 
 
 @pytest.mark.parametrize(
@@ -321,84 +342,17 @@ def test_controller_puts_the_guard_on_every_connector(store, clock):
     assert all(s.connector.usage is g for s in services)
 
 
-# ---------- Upstash store ----------
+# ---------- MariaDB store ----------
 
 
-class FakeUpstash:
-    """httpx transport that runs the few Redis commands we use against a dict."""
-
-    def __init__(self, fail: bool = False):
-        self.data: dict[str, str] = {}
-        self.commands: list[list[str]] = []
-        self.fail = fail
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/pipeline" and request.headers["Authorization"] == "Bearer token"
-        if self.fail:
-            return httpx.Response(500, json={"error": "down"})
-        return httpx.Response(200, json=[{"result": self._run(cmd)} for cmd in json.loads(request.content)])
-
-    def _run(self, cmd):
-        self.commands.append(cmd)
-        name, args = cmd[0], cmd[1:]
-        if name == "MGET":
-            return [self.data.get(k) for k in args]
-        if name == "INCRBYFLOAT":
-            self.data[args[0]] = repr(float(self.data.get(args[0], 0)) + float(args[1]))
-            return self.data[args[0]]
-        if name == "INCR":
-            self.data[args[0]] = str(int(self.data.get(args[0], 0)) + 1)
-            return int(self.data[args[0]])
-        if name == "EXPIRE":
-            return 1
-        if name == "SET":
-            if "NX" in args and args[0] in self.data:
-                return None
-            self.data[args[0]] = args[1]
-            return "OK"
-        if name == "EVAL" and "string.sub" in args[0]:  # claim: set unless another owner holds it
-            key, value, owner = args[2], args[3], args[5]
-            current = self.data.get(key)
-            if current is not None and not current.startswith(owner):
-                return 0
-            self.data[key] = value
-            return 1
-        if name == "EVAL":
-            key, value = args[2], args[3]
-            if self.data.get(key) == value:
-                del self.data[key]
-                return 1
-            return 0
-        raise AssertionError(name)
-
-
-def test_upstash_store_runs_the_guard(clock):
-    upstash = FakeUpstash()
-    store = UpstashUsageStore("https://example.upstash.io/", "token", transport=httpx.MockTransport(upstash))
-    g = guard(store, clock)
-    g.record(0.06)
-    g.record(0.05)
-    with pytest.raises(BudgetExceededError):
-        g.check()
-    assert g.unlock("OPEN SESAME")[0] == AccessCodeResult.ACCEPTED
-    g.check()
-    with g.operation():
-        with pytest.raises(BusyError), g.operation():
-            pass
-    with g.operation("session-a"):
-        with g.operation("session-a"):  # a newer run of the same session takes over
-            with pytest.raises(BusyError), g.operation("session-b"):
-                pass
-    assert not any(k.startswith("usage:lock:") for k in upstash.data)
-    assert ["EXPIRE", g._key("spent"), str(g._ttl())] in upstash.commands
-
-
-def test_upstash_failure_refuses_requests(clock):
-    store = UpstashUsageStore("https://example.upstash.io", "token", transport=httpx.MockTransport(FakeUpstash(True)))
+def test_unreachable_database_refuses_requests(clock):
+    store = MariaDbUsageStore("127.0.0.1", 1, "interview_app", "interview_app", "x")  # nothing listens on port 1
     g = guard(store, clock)
     with pytest.raises(UsageUnavailableError):
         g.check()
-    g.record(0.01)  # a paid reply is still returned: the failure is logged, the next check refuses
+    with pytest.raises(UsageUnavailableError):
+        g.reserve(0.01)  # fail closed: nothing is sent without a reservation
+    g.settle(0.01, cost=0.005)  # a paid reply is still returned: the failure is logged
 
 
 # ---------- controller ----------
@@ -486,7 +440,7 @@ def test_evaluate_again_sends_only_the_failed_answers(controller, store, clock):
     while controller.state.stage == Stage.QUESTION:
         controller.go_next("An answer")
     controller.state.usage_notice = None
-    guard(store, clock).record(0.10)  # the limit was why it failed
+    guard(store, clock)._add(0.10)  # the limit was why it failed
     controller.evaluate_answers()
     state = controller.state
     assert [e.score for e in state.result.evaluations] == [8, None, 8]

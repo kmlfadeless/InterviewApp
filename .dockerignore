@@ -1,0 +1,11 @@
+# Only what the Dockerfile copies is needed; keep secrets and local state out of the build context.
+*
+!pyproject.toml
+!uv.lock
+!app.py
+!.streamlit/config.toml
+!interview/
+!prompts/
+!locales/
+!legal/
+**/__pycache__

@@ -32,6 +32,8 @@ class QuestionGenerator:
 
     INSTRUCTIONS_FILE = PROMPTS_DIR / "interviewer_system.md"
     ATTEMPTS = 2  # one retry when a category comes back short
+    TOKENS_PER_QUESTION = 400  # a code-review question with its snippet and hidden reference points, or 4 options
+    MAX_TOKENS = 16_000
     MAX_QUESTION_LENGTH = 600
     MAX_OPTION_LENGTH = 300
     MAX_EXPLANATION_LENGTH = 1000
@@ -66,6 +68,11 @@ class QuestionGenerator:
         ]
         return "\n\n".join(parts)
 
+    @classmethod
+    def max_tokens(cls, questions: int) -> int:
+        """Reply budget: enough for every requested question, capped (the reservation is based on it)."""
+        return min(1_000 + cls.TOKENS_PER_QUESTION * questions, cls.MAX_TOKENS)
+
     def generate(
         self,
         position: Position,
@@ -83,7 +90,8 @@ class QuestionGenerator:
         system, user = self.system_prompt(language), self.user_prompt(position, settings, profile)
         problem = ""
         for _ in range(self.ATTEMPTS):
-            questions = self._parse(self.connector.complete(system, user), choice)
+            reply = self.connector.complete(system, user, max_tokens=self.max_tokens(sum(counts.values())))
+            questions = self._parse(reply, choice)
             problem = "; ".join(
                 f"{len(questions[c])} {c.value} questions, expected {n}"
                 for c, n in counts.items()

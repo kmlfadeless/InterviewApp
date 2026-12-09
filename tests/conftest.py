@@ -31,7 +31,7 @@ class FakeConnector:
         self.error = error
         self.calls: list[dict] = []
 
-    def complete(self, system: str, user: str, temperature: float = 1.0) -> str:
+    def complete(self, system: str, user: str, temperature: float = 1.0, max_tokens=None) -> str:
         self.calls.append({"system": system, "user": user, "temperature": temperature})
         if self.error:
             raise self.error
@@ -203,8 +203,10 @@ def fake_connector() -> FakeConnector:
 
 @pytest.fixture(autouse=True)
 def _no_api_key(monkeypatch):
-    """Make sure nothing accidentally uses a real key from `.env` — nor the real usage store: with Upstash configured
-    the tests would spend the production budgets and access-code attempts (in-memory store instead)."""
+    """Make sure nothing accidentally uses a real key from `.env` — nor the real usage store: with a database
+    configured the tests would spend the production budgets and access-code attempts (in-memory store instead).
+    The job-link flow is tested enabled (it is off by default on the server)."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
-    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "")
-    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "")
+    monkeypatch.setenv("USAGE_DB_HOST", "")
+    monkeypatch.setenv("TRUSTED_PROXY_IP_HEADER", "")
+    monkeypatch.setenv("JOB_URL_FETCH_ENABLED", "true")

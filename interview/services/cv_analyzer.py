@@ -26,6 +26,7 @@ class CvAnalyzer:
     MAX_SKILLS = 10
     MAX_TECH = 15
     MAX_RED_FLAGS = 8
+    MAX_TOKENS = 2_000
 
     def __init__(self, connector: Optional[OpenRouterConnector] = None, instructions_file: Path = INSTRUCTIONS_FILE):
         self.connector = connector or OpenRouterConnector()
@@ -36,7 +37,7 @@ class CvAnalyzer:
         text = extract_pdf_text(pdf)  # no tokens
         system = render_prompt(self.instructions_file.read_text(encoding="utf-8"), language)
         try:
-            reply = self.connector.complete(system, f"CV text:\n{text}", temperature=0)
+            reply = self.connector.complete(system, f"CV text:\n{text}", temperature=0, max_tokens=self.MAX_TOKENS)
         except UsageLimitError:  # spending limit or busy: the controller tells the visitor
             raise
         except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side

@@ -1,10 +1,13 @@
 """Daily per-visitor spending limit for OpenRouter, plus an app-wide daily cap.
 
-Every OpenRouter request goes through `OpenRouterConnector.complete`, which calls `check()` before the request and
-`record()` / `record_failure()` after it, with the actual cost OpenRouter reports (`usage.cost`, USD). Totals are kept
-per UTC day, so they reset at 00:00 UTC. Visitors are identified by a salted hash of their IP address: no IP, no
-interview content is stored. The controller wraps each AI operation in `operation()`, a per-visitor lock, so one
-visitor can't run several at once. The OpenRouter key's own credit limit (set on openrouter.ai) stays the last resort.
+Every OpenRouter request goes through `OpenRouterConnector.complete`, which first `reserve()`s the most the request
+can cost (prompt estimate + `max_tokens` at the model's maximum price) and, after it, `settle()`s the reservation
+with the actual cost OpenRouter reports (`usage.cost`, USD). The reservation is atomic and counts against both the
+visitor's and the app-wide total at once, so parallel requests can't overshoot a limit. Totals are kept per UTC day,
+so they reset at 00:00 UTC. Visitors are identified by a salted hash of the day and their IP address: no IP, no
+interview content is stored, and the hashes of different days can't be linked. The controller wraps each AI operation
+in `operation()`, a per-visitor lock, so one visitor can't run several at once. The OpenRouter key's own credit limit
+(set on openrouter.ai) stays the last resort.
 """
 
 import hashlib
@@ -46,8 +49,7 @@ class UsageLimits:
 
     daily: float = 0.10  # per visitor
     elevated: float = 1.00  # per visitor after a valid access code: in total, not on top of `daily`
-    service: float = 5.00  # all visitors together
-    unknown_cost: float = 0.01  # charged when the real cost of a request can't be known
+    service: float = 1.00  # all visitors together, access-code visitors included
     max_code_attempts: int = 5  # wrong access codes per visitor and day
     access_code: Optional[str] = None  # never shown; unset = no access code can be entered
     hash_salt: str = ""  # makes stored visitor hashes useless without the secret
@@ -59,7 +61,6 @@ class UsageLimits:
             daily=_env_float("DAILY_LIMIT_USD", cls.daily),
             elevated=_env_float("ELEVATED_DAILY_LIMIT_USD", cls.elevated),
             service=_env_float("SERVICE_DAILY_LIMIT_USD", cls.service),
-            unknown_cost=_env_float("UNKNOWN_COST_USD", cls.unknown_cost),
             access_code=os.getenv("ACCESS_CODE") or None,
             hash_salt=os.getenv("USAGE_HASH_SALT", ""),
             contact_email=os.getenv("CONTACT_EMAIL", cls.contact_email),
@@ -90,8 +91,13 @@ class UsageGuard:
         self.clock = clock
         # Without an IP (localhost, or a proxy that hides it) visitors share one "unknown" budget: the safe side.
         # Anything but a string (e.g. Streamlit's test harness on newer Pythons) counts as unknown too.
-        raw = (ip_address if isinstance(ip_address, str) and ip_address else "unknown").encode("utf-8")
-        self.visitor = hmac.new(self.limits.hash_salt.encode("utf-8"), raw, hashlib.sha256).hexdigest()[:32]
+        self._ip = ip_address if isinstance(ip_address, str) and ip_address else "unknown"
+
+    @property
+    def visitor(self) -> str:
+        """Salted hash of the day and the IP: today's counters can't be linked to another day's, nor to the IP."""
+        raw = f"{self._day()}|{self._ip}".encode()
+        return hmac.new(self.limits.hash_salt.encode("utf-8"), raw, hashlib.sha256).hexdigest()[:32]
 
     # ---------- keys, all per UTC day ----------
 
@@ -119,41 +125,61 @@ class UsageGuard:
         )
         return float(spent or 0), bool(elevated), float(service or 0)
 
-    def check(self) -> None:
-        """Before every request: refuse it when today's limit is reached (the visitor's or the app-wide one)."""
-        spent, elevated, service = self.status()
-        if service >= self.limits.service:
-            raise ServiceBudgetExceededError("usage.service_limit_reached")
+    def _limit_error(self, elevated: bool) -> BudgetExceededError:
         limit = self.limits.elevated if elevated else self.limits.daily
-        if spent >= limit:
-            can_unlock = not elevated and self.limits.access_code is not None
-            key = "usage.elevated_limit_reached" if elevated else "usage.limit_reached"
-            raise BudgetExceededError(key, offer_access_code=can_unlock, limit=f"{limit:.2f}")
+        can_unlock = not elevated and self.limits.access_code is not None
+        key = "usage.elevated_limit_reached" if elevated else "usage.limit_reached"
+        return BudgetExceededError(key, offer_access_code=can_unlock, limit=f"{limit:.2f}")
 
-    def record(self, cost: Optional[float]) -> None:
-        """After a successful request: add its actual cost. Unknown cost is charged as `unknown_cost`, never as 0."""
-        if cost is None or cost < 0:
-            log.warning("OpenRouter reply without a usable cost (%r); charging %s", cost, self.limits.unknown_cost)
-            cost = self.limits.unknown_cost
-        self._add(cost)
+    def check(self) -> None:
+        """Refuse when today's limit is already reached (the visitor's or the app-wide one). Requests themselves are
+        admitted by `reserve()`; this tells whether anything at all can still run."""
+        spent, elevated, service = self.status()
+        if service >= self.limits.service - 1e-9:
+            raise ServiceBudgetExceededError("usage.service_limit_reached")
+        if spent >= (self.limits.elevated if elevated else self.limits.daily) - 1e-9:
+            raise self._limit_error(elevated)
 
-    def record_failure(self, error: Exception) -> None:
-        """After a failed request. OpenRouter doesn't bill requests it refused (4xx); after anything else (timeout,
-        connection lost, server error) the cost is unknown, so it's charged as `unknown_cost`."""
-        if isinstance(error, UsageLimitError) or (isinstance(error, APIStatusError) and error.status_code < 500):
-            return
-        log.warning("OpenRouter request failed (%s); charging %s", type(error).__name__, self.limits.unknown_cost)
-        self._add(self.limits.unknown_cost)
+    def reserve(self, amount: float) -> float:
+        """Before a request: atomically add `amount` (the most it can cost) to the visitor's and the app-wide total,
+        or refuse it if either would go over its limit. Returns the reserved amount for `settle()`."""
+        amount = max(float(amount), 0.0)
+        elevated = bool(self.store.mget([self._key("elevated")])[0])
+        limit = self.limits.elevated if elevated else self.limits.daily
+        visitor_key, service_key = self._key("spent"), self._key("spent", self.SERVICE)
+        blocked = self.store.add_within([(visitor_key, limit), (service_key, self.limits.service)], amount, self._ttl())
+        if blocked == service_key:
+            raise ServiceBudgetExceededError("usage.service_limit_reached")
+        if blocked is not None:
+            raise self._limit_error(elevated)
+        return amount
 
-    def _add(self, cost: float) -> None:
-        if cost <= 0:
+    def settle(self, reserved: float, cost: Optional[float] = None, error: Optional[Exception] = None) -> None:
+        """After a request: replace the reservation with the actual cost. A request OpenRouter refused (4xx) is free;
+        after a timeout, a lost connection or a reply without a usable cost the full reservation stays charged."""
+        if error is not None:
+            refused = isinstance(error, UsageLimitError) or (
+                isinstance(error, APIStatusError) and error.status_code < 500
+            )
+            actual = 0.0 if refused else reserved
+            if not refused:
+                log.warning("OpenRouter request failed (%s); charging the reservation", type(error).__name__)
+        elif cost is None or cost < 0:
+            log.warning("OpenRouter reply without a usable cost; charging the reservation")
+            actual = reserved
+        else:
+            actual = cost
+        self._add(actual - reserved)
+
+    def _add(self, delta: float) -> None:
+        if abs(delta) < 1e-12:
             return
         try:
             ttl = self._ttl()
-            self.store.incr_by_float(self._key("spent"), cost, ttl)
-            self.store.incr_by_float(self._key("spent", self.SERVICE), cost, ttl)
-        except UsageLimitError:  # the store is down: the reply is paid for anyway; `check()` refuses the next one
-            log.exception("Could not record a cost of %s", cost)
+            self.store.incr_by_float(self._key("spent"), delta, ttl)
+            self.store.incr_by_float(self._key("spent", self.SERVICE), delta, ttl)
+        except UsageLimitError:  # the store is down: the reservation stays charged (the safe side)
+            log.error("Could not settle a cost difference of %.6f", delta)
 
     # ---------- one AI operation at a time ----------
 

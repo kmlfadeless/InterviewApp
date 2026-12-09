@@ -4,6 +4,10 @@ Wires the MVC pieces together: builds the controller on top of `st.session_state
 and renders the view for the current stage.
 """
 
+import ipaddress
+import os
+from typing import Optional
+
 import streamlit as st
 
 from interview.controllers import InterviewController, Stage
@@ -32,12 +36,26 @@ if st.query_params.get("page") == PRIVACY_PAGE:
 
 @st.cache_resource
 def usage_store():
-    """One store per server process, shared by all sessions (Upstash when configured, see usage_store.py)."""
+    """One store per server process, shared by all sessions (MariaDB when configured, see usage_store.py)."""
     return default_usage_store()
 
 
+def visitor_ip() -> Optional[str]:
+    """The visitor's IP. Behind the server's nginx (the only way to reach the container) the TCP peer is the proxy, so
+    `TRUSTED_PROXY_IP_HEADER` names the header nginx always overwrites with the real client address (X-Real-IP).
+    Never set it where clients can reach Streamlit directly: they could then choose their own budget."""
+    header = os.getenv("TRUSTED_PROXY_IP_HEADER")
+    if header:
+        value = (st.context.headers.get(header) or "").split(",")[0].strip()
+        try:
+            return str(ipaddress.ip_address(value))
+        except ValueError:
+            return None  # header missing or malformed: the shared "unknown" budget
+    return st.context.ip_address
+
+
 # Every OpenRouter request of this visitor counts against their daily limit (identified by IP, stored only hashed).
-usage = UsageGuard(usage_store(), st.context.ip_address, UsageLimits.from_env())
+usage = UsageGuard(usage_store(), visitor_ip(), UsageLimits.from_env())
 controller = InterviewController(st.session_state, usage=usage)
 ai_notice(controller)
 VIEWS[controller.state.stage](controller)

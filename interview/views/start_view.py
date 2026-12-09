@@ -351,7 +351,8 @@ def render(controller: InterviewController) -> None:
     usage_panel(controller)
 
     _model_picker(controller)
-    _job_url_field(controller)
+    if controller.job_url_enabled:
+        _job_url_field(controller)
     name = _position_field(controller)
     description = _description_field(controller)
     _cv_field(controller)

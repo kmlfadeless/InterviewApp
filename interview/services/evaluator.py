@@ -33,7 +33,8 @@ class AnswerEvaluator:
     INSTRUCTIONS_FILE = PROMPTS_DIR / "answer_evaluator_system.md"
     TEST_ANSWER = "test"
     ATTEMPTS = 2  # one retry for a failed call or an unusable reply
-    MAX_WORKERS = 6
+    MAX_WORKERS = 4  # parallel requests of one visitor (the connector also limits the whole process)
+    MAX_TOKENS = 1_500
     MAX_EXPLANATION_LENGTH = 1500
     MAX_EXPECTED_LENGTH = 2500
     MAX_MISTAKE_LENGTH = 800
@@ -72,7 +73,9 @@ class AnswerEvaluator:
         user = self.user_prompt(question, position, profile, answer_length)
         for _ in range(self.ATTEMPTS):
             try:
-                evaluation = self._parse(question, self.connector.complete(system, user, temperature=0))
+                evaluation = self._parse(
+                    question, self.connector.complete(system, user, temperature=0, max_tokens=self.MAX_TOKENS)
+                )
             except Exception:  # noqa: BLE001 — API/network problems on OpenRouter's side
                 evaluation = None
             if evaluation:

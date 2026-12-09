@@ -29,7 +29,8 @@ dict-like store).
   difficulty; its `prompt_hint` goes to the generator and the evaluator). `SUPER_EASY` (`is_choice`) makes every
   question a `QuestionChoice`. CV questions only count when a CV was analysed; with 0 questions in total Start is disabled.
 - LLM model (start page, `controller.set_model`, start page only, kept on restart): `LlmModel` (value = OpenRouter ID:
-  GPT-6 Luna (default), Mistral Large 4, Claude Sonnet 5.5) in `AppState.model`. The controller points every service's
+  GPT-6 Luna (default), Mistral Small 4, Claude Haiku 5.5: fast, cheap, non-reasoning, all four languages; list prices in
+  `LlmModel.price`, used for `provider.max_price` and the cost reservation) in `AppState.model`. The controller points every service's
   `connector.model` at it (`_configure_connectors`, on every run and on change), so all LLM calls of an interview use one model.
 - Questions: `QuestionGenerator.generate(position, language, profile=, settings=)` makes one LLM call returning a JSON
   object with one list of question objects per `QuestionCategory` (`cv`, `hard`, `code_review`, `soft`; free-text or
@@ -64,10 +65,15 @@ dict-like store).
   scores, the summary and every question/answer/evaluation in the app language. Fonts are bundled
   (`interview/assets/fonts`, DejaVu: Latin + Cyrillic); all text is written as plain text.
 - Spending limits (`services/usage_guard.py`, see README): `app.py` builds a `UsageGuard` for the visitor
-  (`st.context.ip_address`, stored only as a salted hash; no IP = one shared "unknown" budget) on a shared store
-  (`usage_store.py`: Upstash Redis REST, in-memory fallback). The controller puts it on every connector
-  (`connector.usage`): `complete()` calls `check()` before each request and records the actual `usage.cost` after it
-  (missing cost / unknown outcome → `UNKNOWN_COST_USD`; 4xx refusals are free). Totals are per UTC day. Each slow
+  (`visitor_ip()`: the `TRUSTED_PROXY_IP_HEADER` set by nginx, else `st.context.ip_address`; stored only as a
+  daily-rotating salted HMAC; no IP = one shared "unknown" budget) on a shared store (`usage_store.py`: MariaDB via
+  PyMySQL when `USAGE_DB_HOST` is set — transactions, `SELECT … FOR UPDATE`, expired rows deleted —, in-memory
+  fallback; no Redis). The controller puts it on every connector (`connector.usage`): `complete()` takes a slot
+  (`LLM_MAX_CONCURRENT_REQUESTS`, else `usage.server_busy`), reserves the worst-case cost (`max_cost`: prompt size +
+  `max_tokens` at the model's price) atomically against the visitor's and the app-wide budget (`reserve` →
+  `add_within`), sends with a timeout and no SDK retries, then `settle`s to the actual `usage.cost` (unknown cost or
+  outcome keeps the reservation; 4xx refusals are free). Every service passes its own `max_tokens`. Requests go only
+  to ZDR endpoints with `data_collection: deny` (`OPENROUTER_ZDR`), `reasoning.effort = none`. Totals are per UTC day. Each slow
   controller step runs in `_ai_operation(step)` (per-visitor lock → `BusyError` for another tab). Streamlit's fast
   reruns start a new run of a session while the old one is still in its request (link typed, then Fetch clicked), so:
   a run asking for a step its session is already running joins it (`RunningSteps`: no second call, it waits for that
@@ -91,13 +97,18 @@ dict-like store).
   (`cv_demo`, no consent needed). Error messages shown to users never contain exception details (`{detail}` params
   stay internal; `client.showErrorDetails = "none"`).
 - `WebPageFetcher` blocks private/loopback hosts on every request, including redirects (SSRF guard for pasted
-  links) — keep that when changing it.
+  links) — keep that when changing it. On `main` the job-link field is off unless `JOB_URL_FETCH_ENABLED` is true
+  (`controller.job_url_enabled`; the VPS keeps it off because of DNS rebinding); the typed title/description still work.
+- Deployment (`main`): `Dockerfile` + `.github/workflows/deploy.yml` (tests → GHCR image → SSH forced command on the
+  VPS, see the infrastructure repository's `docs/interview-app.md`). The `streamlit-cloud` branch is deployed by
+  Streamlit Community Cloud and keeps Upstash, its models and its own privacy text: never merge `main` into it; port only
+  shared (legal/UI) changes.
 
 ## Conventions
 
-- Secrets: `OPENROUTER_API_KEY`, `ACCESS_CODE`, `USAGE_HASH_SALT`, `UPSTASH_REDIS_REST_*` live in `.env` locally
-  (git-ignored, loaded by `openrouter.py`) and in the app's Secrets on Community Cloud (root-level secrets become env
-  vars). Never print or commit them.
+- Secrets: `OPENROUTER_API_KEY`, `ACCESS_CODE`, `USAGE_HASH_SALT`, `USAGE_DB_PASSWORD` live in `.env` locally
+  (git-ignored, loaded by `openrouter.py`) and on the VPS in root-only env files (the key and access code come from
+  GitHub Secrets with each deployment). Never print or commit them.
 - The OpenRouter Claude Code plugin (`openrouter@openrouter`) is enabled in `.claude/settings.json`;
   use its skills (e.g. `openrouter-models`) to look up model IDs/pricing before changing models.
 

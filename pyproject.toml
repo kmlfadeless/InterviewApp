@@ -6,6 +6,7 @@ dependencies = [
     "fpdf2>=2.8.4",
     "httpx>=0.28.1",
     "openai>=2.48.0",
+    "pymysql>=1.2.4",
     "pypdf>=6.21.4",
     "python-dotenv>=1.2.1",
     "streamlit>=1.50.0",

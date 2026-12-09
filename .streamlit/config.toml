@@ -8,3 +8,7 @@ maxUploadSize = 5
 [client]
 # Never show tracebacks or exception messages to visitors: they may contain private data or configuration.
 showErrorDetails = "none"
+
+[browser]
+# No usage statistics are sent to Streamlit (Snowflake).
+gatherUsageStats = false

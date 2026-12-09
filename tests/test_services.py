@@ -167,7 +167,7 @@ def test_evaluator_unusable_reply_is_retried_then_not_evaluated(connector):
 def test_evaluator_retry_can_succeed():
     replies = iter(["garbage", EVAL_REPLY])
     connector = FakeConnector()
-    connector.complete = lambda system, user, temperature=1.0: next(replies)
+    connector.complete = lambda system, user, temperature=1.0, max_tokens=None: next(replies)
     assert AnswerEvaluator(connector=connector).evaluate(QuestionText("Q", "A"), Position()).score == 4
 
 
@@ -282,7 +282,7 @@ def test_generator_retries_once_then_raises_when_a_category_is_short(prompt_file
 def test_generator_retry_can_succeed(prompt_file):
     replies = iter(["not json", _gen_reply(hard=["H?"])])
     connector = FakeConnector()
-    connector.complete = lambda system, user, temperature=1.0: next(replies)
+    connector.complete = lambda system, user, temperature=1.0, max_tokens=None: next(replies)
     generator = QuestionGenerator(connector, instructions_file=prompt_file)
     settings = InterviewSettings(hard_questions=1, soft_questions=0)
     assert [q.text for q in generator.generate(Position(), settings=settings)] == ["H?"]
@@ -785,7 +785,7 @@ def test_parallel_evaluation_preserves_order_and_excludes_failed_answers():
     questions = [QuestionText("Slow", "first"), QuestionText("Fast", "second"), QuestionText("Unavailable", "third")]
 
     class Connector:
-        def complete(self, system, user, temperature=1.0):
+        def complete(self, system, user, temperature=1.0, max_tokens=None):
             if "<<<ANSWER\nfirst\nANSWER>>>" in user:
                 assert second_finished.wait(timeout=5), "evaluations did not run concurrently"
                 return json.dumps({"score": 8, "explanation": "First result"})
