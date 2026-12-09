@@ -9,8 +9,9 @@ import streamlit as st
 from interview.controllers import InterviewController, Stage
 from interview.services.usage_guard import UsageGuard, UsageLimits
 from interview.services.usage_store import default_usage_store
-from interview.views import evaluating_view, loading_view, question_view, results_view, start_view
+from interview.views import evaluating_view, loading_view, privacy_view, question_view, results_view, start_view
 from interview.views.components import GLOBAL_CSS
+from interview.views.components.legal import PRIVACY_PAGE, ai_notice, footer
 
 VIEWS = {
     Stage.START: start_view.render,
@@ -23,6 +24,11 @@ VIEWS = {
 st.set_page_config(page_title="AI Interview", page_icon="💼", layout="centered")
 st.html(GLOBAL_CSS)
 
+# The privacy notice is its own page (linked from every screen, opens in a new tab): no AI, no session data.
+if st.query_params.get("page") == PRIVACY_PAGE:
+    privacy_view.render(st.query_params.get("lang", "en"))
+    st.stop()
+
 
 @st.cache_resource
 def usage_store():
@@ -33,4 +39,6 @@ def usage_store():
 # Every OpenRouter request of this visitor counts against their daily limit (identified by IP, stored only hashed).
 usage = UsageGuard(usage_store(), st.context.ip_address, UsageLimits.from_env())
 controller = InterviewController(st.session_state, usage=usage)
+ai_notice(controller)
 VIEWS[controller.state.stage](controller)
+footer(controller)

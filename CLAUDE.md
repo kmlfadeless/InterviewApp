@@ -78,6 +78,18 @@ dict-like store).
   instead of wrapping it; the controller shows it in the step's error field and, for limit refusals, the limit panel
   (`views/components/usage_panel.py`: access code → `submit_access_code`, which retries the refused steps).
   The access code comes only from the `ACCESS_CODE` secret/env var — never put the real one in code or tests.
+- Legal and privacy (every screen, `views/components/legal.py`): `ai_notice` at the top (educational AI demo, AI can be
+  wrong, not a professional assessment; Art. 50 AI Act) and `footer` at the bottom (Impressum on lozhkin.dev — never copy
+  the postal address here —, privacy notice, GitHub, "Clear my data" → `controller.clear_session()` plus widget state).
+  The privacy notice is `?page=privacy&lang=de|en` (`views/privacy_view.py`, text in `legal/privacy_<de|en>.md`, German
+  binding). Its text describes this deployment's hosting and data flows: each branch (`main` = VPS,
+  `streamlit-cloud` = Community Cloud) has its own text — keep it true when infrastructure, models or data flows change.
+- CV consent: the uploader is disabled until the candidate ticks `cv_consent_checkbox` (`AppState.cv_consent`, after
+  the notice that the CV text goes via OpenRouter to the model provider); unticking calls `set_cv_consent(False)`,
+  which drops their CV, profile and match (a running analysis is discarded). The consent is only about the CV:
+  everything else works without it. `use_demo_cv()` analyses the fictional `interview/assets/demo_cv.pdf`
+  (`cv_demo`, no consent needed). Error messages shown to users never contain exception details (`{detail}` params
+  stay internal; `client.showErrorDetails = "none"`).
 - `WebPageFetcher` blocks private/loopback hosts on every request, including redirects (SSRF guard for pasted
   links) — keep that when changing it.
 

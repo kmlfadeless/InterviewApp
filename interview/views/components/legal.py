@@ -1,0 +1,61 @@
+"""The AI notice at the top and the legal footer of every screen (Impressum, privacy notice, source code, clear data)."""
+
+import streamlit as st
+
+from interview.controllers import InterviewController
+from interview.models import Language
+
+GITHUB_URL = "https://github.com/kmlfadeless/InterviewApp"
+# The Impressum is the one of the operator's portfolio (no second copy of the postal address here).
+IMPRESSUM_URLS = {
+    Language.GERMAN: "https://lozhkin.dev/de/impressum/",
+    Language.UKRAINIAN: "https://lozhkin.dev/uk/impressum/",
+    Language.ENGLISH: "https://lozhkin.dev/legal-notice/",
+    Language.RUSSIAN: "https://lozhkin.dev/legal-notice/",
+}
+# The privacy notice is a page of this app (see `privacy_view`): German is binding, English a translation.
+PRIVACY_PAGE = "privacy"
+
+
+def privacy_url(language: Language) -> str:
+    """Relative link to the privacy notice in the language closest to `language` (opens in a new tab: Streamlit
+    renders Markdown links with target=_blank, so a running interview is never left)."""
+    return f"?page={PRIVACY_PAGE}&lang={'de' if Language(language) == Language.GERMAN else 'en'}"
+
+
+def ai_notice(controller: InterviewController) -> None:
+    """Compact, always visible: an educational AI demo, AI can be wrong, not a professional assessment."""
+    with st.container(key="ai_notice"):
+        st.caption(f":material/school: {controller.t('legal.notice', privacy=privacy_url(controller.state.language))}")
+
+
+def footer(controller: InterviewController) -> None:
+    """Links to the Impressum, the privacy notice and the source code, plus "clear my data" (every screen)."""
+    t, language = controller.t, controller.state.language
+
+    def clear() -> None:
+        controller.clear_session()
+        # Widget values (typed position, description, answers, consent) are session data too.
+        for key in list(st.session_state.keys()):
+            if key not in (controller.STATE_KEY, controller.SESSION_KEY, controller.STEPS_KEY):
+                del st.session_state[key]
+        st.session_state["session_cleared"] = True
+
+    st.divider()
+    with st.container(key="legal_footer", horizontal=True, horizontal_alignment="center", vertical_alignment="center"):
+        st.markdown(
+            f"[{t('legal.impressum')}]({IMPRESSUM_URLS[language]}) · "
+            f"[{t('legal.privacy')}]({privacy_url(language)}) · "
+            f"[{t('legal.source')}]({GITHUB_URL})",
+            width="content",
+        )
+        st.button(
+            t("legal.clear_session"),
+            key="clear_session_btn",
+            icon=":material/delete_sweep:",
+            type="tertiary",
+            help=t("legal.clear_session_help"),
+            on_click=clear,
+        )
+    if st.session_state.pop("session_cleared", False):
+        st.toast(t("legal.session_cleared"), icon=":material/check_circle:")

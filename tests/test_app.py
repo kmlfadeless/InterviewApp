@@ -186,7 +186,7 @@ def test_generation_error_returns_to_start(at, llm):
     llm.side_effect = RuntimeError("API down")
     _start(at)
     assert _state(at).stage == Stage.START
-    assert "API down" in at.error[0].value
+    assert "API down" not in at.error[0].value  # internal details are never shown
 
 
 def test_language_switch_translates_ui_and_prompt(at, llm):
@@ -498,7 +498,8 @@ def test_failed_summary_shows_warning_and_can_be_retried(at, llm):
         at.run()
     assert not at.exception
     assert _state(at).summary is None and _state(at).result.total > 0  # the scores are still there
-    assert any("Could not write the summary right now (API down)" in w.value for w in at.warning)
+    assert any("Could not write the summary right now." in w.value for w in at.warning)
+    assert not any("API down" in w.value for w in at.warning)  # internal details are never shown
 
     llm.side_effect = _reply
     at.button(key="summary_retry_btn").click().run()
@@ -549,7 +550,7 @@ def test_limit_panel_with_access_code(llm, monkeypatch):
     assert _state(at).stage == Stage.START
     assert any(s.value == "Daily AI limit reached" for s in at.subheader)
     panel = " ".join(m.value for m in at.markdown)
-    assert "You've used today's free AI budget ($0.10)" in panel and "k@kml.email" in panel
+    assert "You've used today's free AI budget ($0.10)" in panel and "kostiantyn@lozhkin.dev" in panel
     assert "Open Sesame" not in panel
 
     at.text_input(key="access_code_input").input("wrong").run()

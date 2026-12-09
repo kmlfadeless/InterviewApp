@@ -4,3 +4,7 @@ primaryColor = "#16a34a"
 [server]
 # The only upload is the CV (PDF); keep in sync with `interview.services.pdf_text.MAX_BYTES`.
 maxUploadSize = 5
+
+[client]
+# Never show tracebacks or exception messages to visitors: they may contain private data or configuration.
+showErrorDetails = "none"

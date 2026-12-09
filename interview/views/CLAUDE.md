@@ -24,7 +24,9 @@ fail as "not found".
 
 ## CV upload (start page)
 
-`st.file_uploader` (`cv_upload`, PDF only) calls `submit_cv` on change (`clear_cv` when the file is removed) → the view
+Above it, the bordered `cv_consent_box` (notice + `cv_consent_checkbox`, rendered with an analysed CV too) enables the
+uploader; unticking also pops `cv_upload` from the widget state. Below it, the tertiary `demo_cv_btn` → `use_demo_cv`.
+`st.file_uploader` (`cv_upload`, PDF only, disabled without consent) calls `submit_cv` on change (`clear_cv` when the file is removed) → the view
 shows `loading_overlay` and calls `analyze_cv`. On success the uploader is replaced by a `cv_row` (check + file name +
 red bin `clear_cv_btn`) and an expander with the profile; not rendering the uploader drops its widget state, so it comes
 back empty after the bin. LLM-produced profile text is Markdown-escaped (`_md`) or rendered with `st.text`.

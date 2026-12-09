@@ -1,9 +1,11 @@
+import logging
 import secrets
 import threading
 from collections.abc import Iterator, MutableMapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 from typing import Any, Optional, Union
 
 from interview.errors import CvAnalysisError, CvMatchError, PositionDetectionError, SummaryError, UsageLimitError
@@ -25,6 +27,12 @@ from interview.services.position_detector import PositionDetector
 from interview.services.question_generator import QuestionGenerator
 from interview.services.result_pdf import build_result_pdf
 from interview.services.usage_guard import AccessCodeResult, UsageGuard
+
+log = logging.getLogger(__name__)
+
+# A fictional CV bundled with the app, so visitors can try the CV features without their own (no consent needed).
+DEMO_CV_FILE = Path(__file__).resolve().parents[1] / "assets" / "demo_cv.pdf"
+DEMO_CV_NAME = "demo_cv.pdf"
 
 
 class Stage(str, Enum):
@@ -62,6 +70,10 @@ class AppState:
     detection_pending: bool = False  # a link was submitted; the view runs `detect_position()` next
     notice: Optional[Message] = None  # one-off message for the question page (e.g. empty answer)
     # Optional CV (PDF) on the start page
+    # The candidate's consent to send their own CV to the AI providers (checkbox above the uploader). Without it the
+    # uploader is disabled; withdrawing it drops the CV and its analysis. The bundled demo CV needs no consent.
+    cv_consent: bool = False
+    cv_demo: bool = False  # the CV is the bundled fictional demo CV
     cv_name: str = ""  # file name as uploaded
     cv_data: Optional[bytes] = None  # kept to analyse it again after a language switch
     candidate_profile: Optional[CandidateProfile] = None  # set => the CV was analysed successfully
@@ -234,11 +246,13 @@ class InterviewController:
 
     # ---------- CV ----------
 
-    def submit_cv(self, name: str, data: Optional[bytes]) -> None:
-        """A CV file was uploaded (or removed: `data` None). Analysis runs in `analyze_cv()` so the view can show progress."""
+    def submit_cv(self, name: str, data: Optional[bytes], demo: bool = False) -> None:
+        """A CV file was uploaded (or removed: `data` None). Analysis runs in `analyze_cv()` so the view can show progress.
+        The view only offers the uploader after the candidate's consent (`set_cv_consent`); `demo` marks the bundled CV."""
         if not data:
             self.clear_cv()
             return
+        self.state.cv_demo = demo
         self.state.cv_name = name or ""
         self.state.cv_data = data
         self.state.candidate_profile = None
@@ -268,7 +282,19 @@ class InterviewController:
             if current():
                 state.cv_pending = False
 
+    def use_demo_cv(self) -> None:
+        """Analyse the bundled fictional CV instead of the candidate's own."""
+        self.submit_cv(DEMO_CV_NAME, DEMO_CV_FILE.read_bytes(), demo=True)
+
+    def set_cv_consent(self, consent: bool) -> None:
+        """The consent checkbox above the uploader. Withdrawn: the candidate's own CV, its analysis (a running one is
+        discarded, see `analyze_cv`) and its match are dropped from the session; the demo CV stays."""
+        self.state.cv_consent = bool(consent)
+        if not consent and (self.state.cv_data or self.state.candidate_profile) and not self.state.cv_demo:
+            self.clear_cv()
+
     def clear_cv(self) -> None:
+        self.state.cv_demo = False
         self.state.cv_name = ""
         self.state.cv_data = None
         self.state.candidate_profile = None
@@ -363,7 +389,7 @@ class InterviewController:
             self.submit_job_url(self.state.job_url)
         profile = self.state.candidate_profile
         if profile and profile.language != language:  # same for a CV profile
-            self.submit_cv(self.state.cv_name, self.state.cv_data)
+            self.submit_cv(self.state.cv_name, self.state.cv_data, demo=self.state.cv_demo)
 
     # ---------- LLM model ----------
 
@@ -529,6 +555,8 @@ class InterviewController:
             self.state.stage = Stage.START
             return
         except Exception as exc:  # noqa: BLE001 — any API problem is reported on the start page
+            # The detail stays internal (never shown: it may hold configuration); only its type is logged.
+            log.warning("Question generation failed: %s", type(exc).__name__)
             self.state.error = Message("start.load_failed", {"detail": str(exc)})
             self.state.stage = Stage.START
             return
@@ -647,7 +675,13 @@ class InterviewController:
             return None
         return build_result_pdf(state.result, state.summary, self.position_title(), self.t)
 
-    # ---------- restart ----------
+    # ---------- restart / clear ----------
+
+    def clear_session(self) -> None:
+        """The "Clear my data" button: forget everything this session holds (CV, profile, job details, questions, answers,
+        evaluations, summary, consent). Only the language stays, so the page can still be read."""
+        self._state = AppState(language=self.state.language)
+        self._store[self.STATE_KEY] = self._state
 
     def restart(self) -> None:
         # The language, the interview settings and the model are the user's choices: kept for the next interview.
