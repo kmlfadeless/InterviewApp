@@ -1,11 +1,10 @@
-"""The AI notice at the top and the legal footer of every screen (Impressum, privacy notice, source code, clear data)."""
+"""The AI notice at the top and the legal footer of every screen (Impressum, privacy notice, clear data)."""
 
 import streamlit as st
 
 from interview.controllers import InterviewController
 from interview.models import Language
 
-GITHUB_URL = "https://github.com/kmlfadeless/InterviewApp"
 # The Impressum is the one of the operator's portfolio (no second copy of the postal address here).
 IMPRESSUM_URLS = {
     Language.GERMAN: "https://lozhkin.dev/de/impressum/",
@@ -47,7 +46,7 @@ def ai_notice(controller: InterviewController) -> None:
 
 
 def footer(controller: InterviewController) -> None:
-    """Links to the Impressum, the privacy notice and the source code, plus "clear my data" (every screen)."""
+    """Links to the Impressum and the privacy notice, plus "clear my data" (every screen)."""
     t, language = controller.t, controller.state.language
 
     def clear() -> None:
@@ -61,9 +60,7 @@ def footer(controller: InterviewController) -> None:
     st.divider()
     with st.container(key="legal_footer", horizontal=True, horizontal_alignment="center", vertical_alignment="center"):
         st.markdown(
-            f"[{t('legal.impressum')}]({IMPRESSUM_URLS[language]}) · "
-            f"[{t('legal.privacy')}]({privacy_url(language)}) · "
-            f"[{t('legal.source')}]({GITHUB_URL})",
+            f"[{t('legal.impressum')}]({IMPRESSUM_URLS[language]}) · [{t('legal.privacy')}]({privacy_url(language)})",
             width="content",
         )
         st.button(

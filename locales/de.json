@@ -179,7 +179,6 @@
   "legal.notice": "**KI-Lerndemo:** ein nicht-kommerzielles, experimentelles Lernprojekt zum selbstständigen Üben von Vorstellungsgesprächen. Sie interagieren mit einem KI-System. Seine Fragen, Bewertungen und Tipps können falsch sein, sind keine professionelle Beurteilung von Bewerberinnen und Bewerbern und garantieren keinen Erfolg im Vorstellungsgespräch – prüfen Sie sie kritisch. Ihre Eingaben werden über OpenRouter an externe KI-Anbieter übermittelt ([Datenschutzerklärung]({privacy})).",
   "legal.impressum": "Impressum",
   "legal.privacy": "Datenschutz",
-  "legal.source": "Quellcode (GitHub)",
   "legal.clear_session": "Meine Daten löschen",
   "legal.clear_session_help": "Entfernt Lebenslauf, Stellenangaben, Antworten und Ergebnisse aus dieser Sitzung.",
   "legal.session_cleared": "Ihre Sitzungsdaten wurden gelöscht."

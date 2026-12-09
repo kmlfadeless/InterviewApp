@@ -134,4 +134,4 @@ Beauftragten für Datenschutz und Informationsfreiheit, Alt-Moabit 59–61, 1055
 Sie sind nicht verpflichtet, Daten bereitzustellen. Ohne die Inhalte aus Abschnitt 5 können die KI-Funktionen nicht
 genutzt werden; ohne Lebenslauf funktioniert die App vollständig, nur ohne Fragen zum Lebenslauf.
 
-Siehe auch: [Impressum](https://lozhkin.dev/de/impressum/) · [Quellcode](https://github.com/kmlfadeless/InterviewApp)
+Siehe auch: [Impressum](https://lozhkin.dev/de/impressum/)
