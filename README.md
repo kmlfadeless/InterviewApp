@@ -1,10 +1,63 @@
 # AI Interview
 
-A Streamlit interview practice app with optional job posting and CV analysis.
+**Practise a job interview with an AI interviewer, get every answer scored and leave with concrete advice.**
+
+An educational, experimental project built during an AI engineering
+course. You talk to an AI: its questions, scores and advice can be wrong, and they are not a professional
+assessment of your skills.
+
+| Version | URL | Branch |
+| --- | --- | --- |
+| Streamlit Community Cloud (this branch) | https://interview-kml.streamlit.app | `streamlit-cloud` |
+| Self-hosted (Docker, MariaDB, ZDR models) | https://interview.lozhkin.dev | `main` |
+
+This branch is deployed automatically by Streamlit Community Cloud. It keeps the Cloud setup (Upstash counters, its
+models, job links); the self-hosted version on `main` adds a hardened deployment and stricter data routing. Only
+shared changes (legal notices, UI) are ported between them.
+
+## What it does
+
+1. **Describe the job**: paste a link to a job posting (the title and details are extracted and translated) or type a
+   title and, optionally, the description.
+2. **Add a CV (optional)**: upload a PDF, or try the fictional demo CV. The CV is turned into a skills profile, which
+   tailors the questions and gives a 0–100 match score against the position.
+3. **Tune the interview**: how many CV, hard-skill (including code reviews of planted bugs) and soft-skill questions,
+   the expected answer length (down to "super easy" multiple choice) and one of three models
+   (GPT-6 Luna, Mistral Large 4, Claude Sonnet 5.5).
+4. **Answer** in English, German, Ukrainian or Russian; everything the AI produces follows the app language.
+5. **Get results**: a 0–10 score per answer with mistakes and an expected answer, an overall score, a summary with
+   strengths, recurring problems and practical advice, and a PDF of the whole interview.
+
+## Architecture
+
+```
+app.py                       entry point: usage guard, routing (privacy page / stages)
+interview/
+  views/                     Streamlit pages and components (the only layer that imports Streamlit)
+  controllers/               InterviewController: state machine over st.session_state, no widgets
+  services/                  LLM steps, job-page fetcher (SSRF-guarded), PDF, usage guard
+  models/                    plain data classes (questions, settings, results, LLM models)
+prompts/*.md                 every LLM prompt, with {language} placeholders
+locales/<en|de|uk|ru>.json   UI texts (same keys in all four)
+legal/privacy_<de|en>.md     the privacy notice of this deployment
+```
+
+MVC with one dependency direction (views → controller → services → models). Every LLM step is a single call through
+[OpenRouter](https://openrouter.ai) returning JSON; answers are evaluated in parallel; multiple-choice answers are
+scored locally. More detail for contributors: [CLAUDE.md](CLAUDE.md).
+
+## Privacy
+
+- An AI notice on every screen; a footer with the [Impressum](https://lozhkin.dev/legal-notice/), the privacy notice of
+  this version (`?page=privacy`, German binding, English translation), the source and a **Clear my data** button.
+- CV upload needs explicit consent (unticked by default) after a notice that the text goes via OpenRouter to the model
+  provider; unticking discards the CV and everything derived from it. A fictional demo CV works without consent.
+- CVs, answers, prompts and results live only in the session's memory; only the spending counters (salted IP hashes)
+  are stored. Visitors never see exception details.
 
 ## Run locally
 
-Install Python 3.9 or newer and [uv](https://docs.astral.sh/uv/), then run:
+Install Python 3.12 and [uv](https://docs.astral.sh/uv/), then run:
 
 ```sh
 uv sync --dev

@@ -1,106 +1,101 @@
-# Privacy notice – InterviewApp (interview.lozhkin.dev)
+# Privacy notice – InterviewApp (interview-kml.streamlit.app)
 
 As of December 2026 · This is a translation; the [German version](?page=privacy&lang=de) is binding. It applies to the
-self-hosted version at **interview.lozhkin.dev**. The learning version on Streamlit Community Cloud has its own
-privacy notice (linked in that app).
+version on **Streamlit Community Cloud** (interview-kml.streamlit.app). The self-hosted version at
+interview.lozhkin.dev has its own privacy notice (linked in that app).
 
 ## 1. Controller
 
 Kostiantyn Lozhkin, Berlin, Germany · Email: [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev) ·
-full postal address: [legal notice](https://lozhkin.dev/legal-notice/). No data protection officer is appointed.
+full address: [Legal notice](https://lozhkin.dev/legal-notice/). No data protection officer has been appointed.
 
-## 2. What this is about
+## 2. What this is
 
-InterviewApp is a non-commercial, experimental learning project created during my AI engineering studies. You can
-use it to practise job interviews: the app uses AI models to generate questions, grade your answers and give advice.
+InterviewApp is a non-commercial, experimental learning project created during my AI engineering studies. It lets
+you practise job interviews: using AI models, the app generates questions, scores your answers and gives advice.
 **You are interacting with an AI system.** Its results can be wrong and are not a professional assessment; the app is
 not meant for hiring decisions.
 
-There is no user account, no advertising and no tracking. What you enter is **not** stored on the server – not on
-disk, not in a database and not in log files (see section 6).
+There is no user account and no advertising. The app itself does not store your input permanently (section 6).
 
-## 3. Hosting
+## 3. Hosting: Streamlit Community Cloud
 
-The app runs in a Docker container on a virtual server of Contabo GmbH, Aschauer Straße 32a, 81549 München, Germany;
-server location: European Union. Contabo processes data on my behalf under a data processing agreement (Art. 28 GDPR).
-The nginx web server accepts the connections (HTTPS) and forwards them to the app.
+The app runs on **Streamlit Community Cloud**, a free service of Snowflake Inc., USA. Snowflake serves the app and in
+doing so processes your browser's connection data (including IP address, time, requested address, browser details) and
+the content exchanged between your browser and the app. According to Snowflake, it also collects usage data about the
+platform and may use its own cookies or similar technologies for this; I have no influence on that.
 
-## 4. Server log files
+I use the service under the standard terms of Streamlit Community Cloud; I have not concluded a separate data
+processing agreement with Snowflake, and I can neither choose nor verify where the data is processed. You should
+assume that data is processed in the USA. Details: [Snowflake/Streamlit privacy notice](https://streamlit.io/privacy-policy).
 
-For every request nginx stores the IP address, date and time, host name and path including parameters, status code
-and size, referrer and user agent. The app transmits your input over a WebSocket connection, so it does **not**
-appear in these logs.
+**Legal basis:** Art. 6(1)(f) GDPR (providing a learning project free of charge).
 
-**Purpose:** delivering the app, stability and security of the server (e.g. fending off attacks and abuse), error
-analysis. For this the logs are analysed automatically on the same server (GoAccess: overview of requests, crawlers
-and suspicious requests; only the report on suspicious requests shows full IP addresses). Requests to this app are
-not imported into the portfolio's audience measurement (Matomo). **Legal basis:** Art. 6(1)(f) GDPR (secure
-operation). **Retention:** 7 days, then deleted automatically.
-
-## 5. Using the app and transfer to AI providers
+## 4. Using the app and transfer to AI providers
 
 When you use the AI features, the content they need is sent to **OpenRouter, Inc.**, 169 Madison Avenue, New York,
-NY 10016, USA, and forwarded from there to the provider of the chosen AI model:
+NY 10016, USA, and forwarded from there to a provider of the chosen AI model:
 
-- the job title and job description you enter,
-- the interview questions, your answers and their evaluations (for grading and the summary),
+- the job title and job description you enter, or the text of a linked job posting,
+- the interview questions, your answers and the evaluations (for scoring and the summary),
 - if you upload a CV: its text and the profile created from it (section 7),
 - the chosen language and interview settings.
 
-Your IP address is **not** sent to OpenRouter; the server makes the requests. Depending on the chosen model, these
-providers process the content (configuration as of December 2026):
+Your IP address is **not** sent to OpenRouter; the app makes the requests. The models offered are GPT-6 Luna (OpenAI),
+Mistral Large 4 (Mistral AI) and Claude Sonnet 5.5 (Anthropic). OpenRouter chooses which provider (e.g. the model maker
+itself or a cloud provider) handles a request. In this version that choice is **not** restricted to providers that
+don't store content; depending on the provider, inputs and outputs may be kept there for a while (e.g. for abuse
+detection). According to OpenRouter, it stores no content but does store request metadata (e.g. token counts, cost,
+duration) and automatically screens requests for child sexual abuse material. I cannot guarantee where the data is
+processed; in particular, data is transferred to the USA and possibly to other countries outside the EU.
 
-| Model | Provider (via OpenRouter) |
-|---|---|
-| GPT-6 Luna (OpenAI) | Microsoft Azure |
-| Claude Haiku 5.5 (Anthropic) | Google Cloud Vertex AI or Amazon Bedrock |
-| Mistral Small 4 (Mistral AI) | Mistral AI (France) |
+**Transfers to third countries:** I am not aware of an EU-US Data Privacy Framework certification of OpenRouter.
+OpenRouter incorporates a [Data Processing Agreement](https://openrouter.ai/data-processing-agreement) with EU Standard
+Contractual Clauses into its [terms](https://openrouter.ai/terms). With transfers to third countries there is a risk
+that authorities there access the data and that your rights are harder to enforce. Please **do not enter confidential
+or sensitive information**.
 
-The app asks OpenRouter only for endpoints that, according to OpenRouter, do not store inputs and outputs
-("zero data retention") and do not use them for training (`zdr: true`, `data_collection: deny`); there is no
-fallback to other providers. According to OpenRouter, it stores no content but metadata of the requests (e.g. token
-counts, cost, duration), and it screens requests automatically for child sexual abuse material; content flagged as
-such may be retained for that purpose. I cannot guarantee where OpenRouter and the model providers process the data;
-in particular, data is transferred to the USA and possibly to other countries outside the EU.
-
-**Transfers to third countries:** I am not aware of a certification of OpenRouter under the EU-US Data Privacy
-Framework. OpenRouter incorporates a [data processing agreement](https://openrouter.ai/data-processing-agreement) with
-EU standard contractual clauses into its [terms of service](https://openrouter.ai/terms). Transfers to third countries
-carry the risk that authorities there access the data and that your rights are harder to enforce. Therefore please
-**do not enter confidential or sensitive information**.
-
-**Legal basis:** Art. 6(1)(b) GDPR (providing the function you requested) or Art. 6(1)(f) GDPR. More information:
+**Legal basis:** Art. 6(1)(b) GDPR (providing the feature you requested) or Art. 6(1)(f) GDPR. More:
 [OpenRouter's privacy policy](https://openrouter.ai/privacy).
 
-## 6. What the app itself stores
+**Job posting by link:** if you paste a link, the app fetches that page; the website's operator sees the address of
+the Streamlit Cloud servers, not yours.
+
+## 5. Usage counters for cost control
+
+To keep the cost of AI requests limited, the app counts the cost per visitor and day in a database at **Upstash, Inc.**
+(USA; Redis database service). It stores only a pseudonymous key (HMAC hash of the IP address with a secret key; the IP
+address itself is not stored) together with the date, the cost total, whether an access code was unlocked, the number
+of wrong codes and a short-lived lock against parallel requests. The entries expire automatically at the end of the
+day (UTC) plus one hour. I have not separately verified the database's location or contracts with Upstash for this
+version; Upstash's terms and [privacy notice](https://upstash.com/trust/privacy.pdf) apply.
+
+**Legal basis:** Art. 6(1)(f) GDPR (protection against abuse and unlimited cost).
+
+## 6. What else the app stores
 
 - **Session data:** your input, the CV, questions, answers and results are kept only in the memory of the running
-  session. They are gone when you close the session or it expires, or immediately via "Clear my data" at the bottom
-  of the page. The results PDF is generated only for your download.
-- **Usage counters to limit costs:** to keep the cost of AI requests bounded, the app counts the cost per visitor and
-  day in a MariaDB database on the same server. It stores only a pseudonymous key (HMAC hash of IP address and date
-  with a secret key; the IP address itself is not stored), the cost total, whether an access code was unlocked, the
-  number of wrong codes and a short-lived lock against parallel requests. Entries are deleted after 2 days at most.
-  **Legal basis:** Art. 6(1)(f) GDPR (protection against abuse and unlimited costs).
-- **The app's technical logs** contain only events such as error types, no content.
-- **In your browser:** a strictly necessary cookie (`_streamlit_xsrf`) that protects file uploads, and technical
-  settings of the interface in local storage (Section 25(2) no. 2 TDDDG). Streamlit's usage statistics are turned off.
-
-Fetching job postings from a link is disabled in this version; you can paste the description instead.
+  session. They disappear when you close the session or it expires, or immediately via "Clear my data" at the bottom of
+  the page. The results PDF is generated only for your download.
+- **The app's technical logs** contain only events such as error types, no content. I can see them in the Streamlit
+  Community Cloud administration.
+- **In your browser:** a strictly necessary cookie (`_streamlit_xsrf`) that protects file uploads and technical UI
+  settings in local storage (Section 25(2) No. 2 TDDDG); for the platform's cookies see section 3.
 
 ## 7. CV (optional)
 
-Uploading a CV is voluntary. Only after your explicit consent (checkbox above the upload field) is the text read
-from the PDF on the server and sent for analysis to OpenRouter and the provider of the chosen model as described in
-section 5. The file itself is not stored.
+Uploading a CV is voluntary. Only after your explicit consent (the checkbox above the upload field) is the PDF sent to
+the app, its text read and sent for analysis to OpenRouter and a provider of the chosen model as described in section
+4. The app does not store the file.
 
 **Legal basis:** your consent (Art. 6(1)(a) GDPR; where the CV contains special categories of personal data, e.g.
-health data, Art. 9(2)(a) GDPR). You can withdraw your consent at any time by unticking the checkbox: the app stops
-further processing and removes the CV and the profile from the session. Processing carried out before the withdrawal
-remains lawful.
+health information, Art. 9(2)(a) GDPR). You can withdraw your consent at any time by unticking the checkbox: the app
+stops further processing and removes the CV and the profile from the session. Processing carried out before the
+withdrawal remains lawful.
 
-**Please remove everything that isn't needed before uploading** (address, phone number, date of birth, photo,
-information on health, religion etc.), or use a fictional or anonymised CV. The app offers a made-up demo CV for this.
+**Before uploading, please remove everything that isn't needed** (address, phone number, date of birth, photo,
+information about health, religion etc.), or use a fictional or anonymised CV. The app offers a made-up demo CV for
+this.
 
 ## 8. AI output, automated decisions
 
@@ -110,23 +105,23 @@ within the meaning of Art. 22 GDPR takes place.
 
 ## 9. Encryption
 
-The app is only available over HTTPS; the connection to OpenRouter is TLS-encrypted as well.
+The app is served over HTTPS; the connections to OpenRouter and Upstash are TLS-encrypted too.
 
 ## 10. Your rights
 
 You have the right of access (Art. 15), rectification (Art. 16), erasure (Art. 17), restriction (Art. 18), data
-portability (Art. 20) and to **object** to processing based on Art. 6(1)(f) GDPR (Art. 21), and you can withdraw
+portability (Art. 20) and to **object** to processing based on Art. 6(1)(f) GDPR (Art. 21), and the right to withdraw
 consent at any time (Art. 7(3)). An informal email to [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev) is
 enough. As the app stores no content and the usage counters are pseudonymous and short-lived, I usually cannot
-identify you in them.
+recognise you there. For data that Snowflake processes as the platform operator, please also contact Snowflake.
 
-You can lodge a complaint with a data protection supervisory authority (Art. 77 GDPR), e.g. the Berlin Commissioner
-for Data Protection and Freedom of Information, Alt-Moabit 59–61, 10555 Berlin,
+You can lodge a complaint with a data protection supervisory authority (Art. 77 GDPR), e.g. the Berlin Commissioner for
+Data Protection and Freedom of Information, Alt-Moabit 59–61, 10555 Berlin,
 [www.datenschutz-berlin.de](https://www.datenschutz-berlin.de/).
 
 ## 11. Obligation to provide data
 
-You are not obliged to provide any data. Without the content listed in section 5 the AI features cannot be used;
-without a CV the app works fully, just without questions about the CV.
+You are not obliged to provide any data. Without the content in section 4 the AI features cannot be used; without a CV
+the app works fully, only without questions about the CV.
 
 See also: [Legal notice](https://lozhkin.dev/legal-notice/) · [Source code](https://github.com/kmlfadeless/InterviewApp)
