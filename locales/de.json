@@ -176,7 +176,7 @@
   "usage.code_unavailable": "Zugangscodes sind gerade nicht verfügbar.",
   "usage.code_accepted": "Zugangscode akzeptiert: Ihr Tageslimit beträgt jetzt ${limit}. Es geht dort weiter, wo Sie aufgehört haben.",
 
-  "legal.notice": "**KI-Lerndemo:** ein nicht-kommerzielles Lernprojekt zum selbstständigen Üben von Vorstellungsgesprächen. Sie interagieren mit einem KI-System. Seine Fragen, Bewertungen und Tipps können falsch sein, sind keine professionelle Beurteilung von Bewerberinnen und Bewerbern und garantieren keinen Erfolg im Vorstellungsgespräch – prüfen Sie sie kritisch. Ihre Eingaben werden über OpenRouter an externe KI-Anbieter übermittelt ([Datenschutzerklärung]({privacy})).",
+  "legal.notice": "**KI-Lerndemo:** ein nicht-kommerzielles, experimentelles Lernprojekt zum selbstständigen Üben von Vorstellungsgesprächen. Sie interagieren mit einem KI-System. Seine Fragen, Bewertungen und Tipps können falsch sein, sind keine professionelle Beurteilung von Bewerberinnen und Bewerbern und garantieren keinen Erfolg im Vorstellungsgespräch – prüfen Sie sie kritisch. Ihre Eingaben werden über OpenRouter an externe KI-Anbieter übermittelt ([Datenschutzerklärung]({privacy})).",
   "legal.impressum": "Impressum",
   "legal.privacy": "Datenschutz",
   "legal.source": "Quellcode (GitHub)",

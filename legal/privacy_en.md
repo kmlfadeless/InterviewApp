@@ -11,7 +11,8 @@ full postal address: [legal notice](https://lozhkin.dev/legal-notice/). No data 
 
 ## 2. What this is about
 
-InterviewApp is a non-commercial, experimental learning project created during my AI engineering studies. You can
+InterviewApp is a non-commercial, experimental learning project created during my
+studies. You can
 use it to practise job interviews: the app uses AI models to generate questions, grade your answers and give advice.
 **You are interacting with an AI system.** Its results can be wrong and are not a professional assessment; the app is
 not meant for hiring decisions.

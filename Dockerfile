@@ -6,6 +6,10 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
+# No page of the demo may be indexed: put the robots tag into the HTML Streamlit serves (fails the build if not found).
+RUN index=/app/.venv/lib/python3.12/site-packages/streamlit/static/index.html \
+    && sed -i 's|<head>|<head><meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">|' "$index" \
+    && grep -q 'name="robots"' "$index"
 COPY app.py ./
 COPY .streamlit ./.streamlit
 COPY interview ./interview
