@@ -51,7 +51,7 @@ class UsageLimits:
     max_code_attempts: int = 5  # wrong access codes per visitor and day
     access_code: Optional[str] = None  # never shown; unset = no access code can be entered
     hash_salt: str = ""  # makes stored visitor hashes useless without the secret
-    contact_email: str = "k@kml.email"
+    contact_email: str = "kostiantyn@lozhkin.dev"
 
     @classmethod
     def from_env(cls) -> "UsageLimits":

@@ -4,6 +4,7 @@ from interview.controllers import InterviewController
 from interview.models import AnswerLength, CvMatch, InterviewSettings, LlmModel, Position
 from interview.views.components import escape_markdown as _md
 from interview.views.components import language_switcher, loading_overlay, score_card
+from interview.views.components.legal import privacy_url
 from interview.views.components.usage_panel import usage_panel
 
 
@@ -147,6 +148,18 @@ def _cv_profile(controller: InterviewController) -> None:
 
 def _cv_field(controller: InterviewController) -> None:
     state, t = controller.state, controller.t
+
+    def on_consent() -> None:
+        consent = st.session_state.get("cv_consent_checkbox", False)
+        controller.set_cv_consent(consent)
+        if not consent:
+            st.session_state.pop("cv_upload", None)  # the uploader forgets the file as well
+
+    # Before the uploader: what happens to the CV and the consent that enables it (unchecked by default). Shown with an
+    # analysed CV too, so the consent can be withdrawn at any time.
+    with st.container(key="cv_consent_box", border=True):
+        st.markdown(t("start.cv_privacy_notice", privacy=privacy_url(state.language)))
+        st.checkbox(t("start.cv_consent"), value=state.cv_consent, key="cv_consent_checkbox", on_change=on_consent)
     if state.candidate_profile:
         # Analysed: show the result instead of the uploader; the red bin removes the CV.
         row = st.container(key="cv_row")
@@ -165,13 +178,28 @@ def _cv_field(controller: InterviewController) -> None:
 
     def on_upload() -> None:
         file = st.session_state.get("cv_upload")
-        if file:
+        if file and controller.state.cv_consent:
             controller.submit_cv(file.name, file.getvalue())
         else:  # the user removed the file from the uploader
             controller.clear_cv()
 
     # Not rendered while a profile is shown, so Streamlit drops the widget state and it comes back empty.
-    st.file_uploader(t("start.cv_label"), type=["pdf"], key="cv_upload", help=t("start.cv_help"), on_change=on_upload)
+    st.file_uploader(
+        t("start.cv_label"),
+        type=["pdf"],
+        key="cv_upload",
+        help=t("start.cv_help"),
+        on_change=on_upload,
+        disabled=not state.cv_consent,
+    )
+    st.button(
+        t("start.cv_demo"),
+        key="demo_cv_btn",
+        icon=":material/person_book:",
+        type="tertiary",
+        help=t("start.cv_demo_help"),
+        on_click=controller.use_demo_cv,
+    )
     if state.cv_error:
         st.error(t(state.cv_error), icon=":material/description:")
 
