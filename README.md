@@ -83,7 +83,19 @@ an internal Docker network, with no public port.
 
 ## Run locally
 
-Install Python 3.12 and [uv](https://docs.astral.sh/uv/), then:
+**With Docker Desktop** (nothing else needed; `Makefile` + `compose.yaml`, which production does not use):
+
+| Command | What it does |
+| --- | --- |
+| `make start` | builds the production image and starts it at http://localhost:8501 (in the background); the source folders are mounted, so saved changes reload the app |
+| `make stop` / `make restart` | stops / restarts it (`make restart` also picks up `.env` changes) |
+| `make logs` | follows the app output (Ctrl+C to leave) |
+| `make check` | the CI checks in a Linux container: ruff lint, ruff format, pytest |
+
+Settings come from `.env` (below); without `OPENROUTER_API_KEY` the app starts but the AI features don't work. After
+changing dependencies (`uv.lock`), `make start` rebuilds the image.
+
+**With Python 3.12 and [uv](https://docs.astral.sh/uv/):**
 
 ```sh
 uv sync --dev
