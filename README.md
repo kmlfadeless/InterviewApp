@@ -96,7 +96,7 @@ an internal Docker network, with no public port.
 Settings come from `.env` (below); without `OPENROUTER_API_KEY` the app starts but the AI features don't work. After
 changing dependencies (`uv.lock`), `make start` rebuilds the image.
 
-**With Python 3.12 and [uv](https://docs.astral.sh/uv/):**
+**With Python 3.15 and [uv](https://docs.astral.sh/uv/):**
 
 ```sh
 uv sync --dev

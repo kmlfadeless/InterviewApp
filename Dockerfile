@@ -1,13 +1,13 @@
 # InterviewApp for the self-hosted deployment (interview.lozhkin.dev): built by GitHub Actions, pushed to GHCR and
 # run by the infrastructure repository's `interview_app` role (Docker Compose, loopback only, behind nginx).
-FROM python:3.12-slim AS build
-COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /bin/uv
+FROM python:3.15-slim AS build
+COPY --from=ghcr.io/astral-sh/uv:0.13.14 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 # No page of the demo may be indexed: put the robots tag into the HTML Streamlit serves (fails the build if not found).
-RUN index=/app/.venv/lib/python3.12/site-packages/streamlit/static/index.html \
+RUN index=/app/.venv/lib/python3.15/site-packages/streamlit/static/index.html \
     && sed -i 's|<head>|<head><meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">|' "$index" \
     && grep -q 'name="robots"' "$index"
 COPY app.py ./
@@ -17,7 +17,7 @@ COPY prompts ./prompts
 COPY locales ./locales
 COPY legal ./legal
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin app
 COPY --from=build /app /app
 WORKDIR /app

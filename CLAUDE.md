@@ -5,9 +5,10 @@
 - Install / sync deps: `uv sync` (add deps with `uv add <pkg>`, never edit `dependencies` by hand)
 - Run the app: `uv run streamlit run app.py`
 - Run the tests: `uv run pytest` (no network or API key needed; shared fakes live in `tests/conftest.py`)
-- Python: 3.12 (`.python-version`, used by `.venv` and Streamlit Cloud; 3.9 no longer deploys there because the
-  pip the Cloud installs needs ≥ 3.10). `requires-python` is still `>=3.9`, so avoid 3.10+ syntax (`X | Y` unions,
-  `match`), use `typing.List` etc.
+- Python: 3.15 on `main` (`.python-version`, used by `.venv`, the Docker image on the VPS and CI). The `streamlit-cloud`
+  branch stays on 3.12, the version Streamlit Community Cloud supports (3.9 no longer deploys there because the
+  pip the Cloud installs needs ≥ 3.10). Code is ported between the branches and `requires-python` is still `>=3.9`,
+  so avoid 3.10+ syntax (`X | Y` unions, `match`), use `typing.List` etc.
 
 ## Architecture (MVC)
 

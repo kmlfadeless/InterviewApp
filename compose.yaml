@@ -30,7 +30,7 @@ services:
   # The CI checks (ruff, pytest) in Linux with the locked dev dependencies: `make check`.
   check:
     profiles: [tools]
-    image: ghcr.io/astral-sh/uv:0.13.10-python3.12-trixie-slim
+    image: ghcr.io/astral-sh/uv:0.13.14-python3.15-trixie-slim
     working_dir: /src
     environment:
       UV_PROJECT_ENVIRONMENT: /venv
