@@ -1,6 +1,5 @@
 import pytest
 
-from interview.errors import InvalidJobUrlError
 from interview.i18n import Message
 from interview.models import (
     AnswerLength,
@@ -8,7 +7,6 @@ from interview.models import (
     Interviewer,
     InterviewResult,
     InterviewSettings,
-    JobUrl,
     Language,
     Position,
     QuestionCategory,
@@ -45,54 +43,6 @@ def test_render_prompt_replaces_language_and_keeps_json_braces():
 
 def test_render_prompt_accepts_language_value():
     assert render_prompt("{language}", "Ukrainian") == "Ukrainian"
-
-
-# ---------- JobUrl ----------
-
-
-@pytest.mark.parametrize(
-    "raw, expected",
-    [
-        ("https://example.com/jobs/1", "https://example.com/jobs/1"),
-        ("  https://example.com/jobs/1  ", "https://example.com/jobs/1"),
-        ("example.com/jobs/1", "https://example.com/jobs/1"),
-        ("HTTP://Example.com", "http://Example.com/"),
-        ("https://example.com/jobs?id=5#apply", "https://example.com/jobs?id=5"),
-        ("http://93.184.216.34/job", "http://93.184.216.34/job"),
-    ],
-)
-def test_job_url_parse_valid(raw, expected):
-    assert str(JobUrl.parse(raw)) == expected
-
-
-def test_job_url_host():
-    assert JobUrl.parse("https://jobs.example.com:8443/x").host == "jobs.example.com"
-
-
-@pytest.mark.parametrize(
-    "raw, key",
-    [
-        ("", "error.url_empty"),
-        ("   ", "error.url_empty"),
-        (None, "error.url_empty"),
-        ("https://exa mple.com", "error.url_invalid"),
-        ("not a url", "error.url_invalid"),
-        ("https://localhost/job", "error.url_invalid"),
-        ("https://-bad-.com", "error.url_invalid"),
-        ("ftp://example.com/file", "error.url_scheme"),
-        ("javascript://alert(1)", "error.url_scheme"),
-    ],
-)
-def test_job_url_parse_invalid(raw, key):
-    with pytest.raises(InvalidJobUrlError) as info:
-        JobUrl.parse(raw)
-    assert info.value.message.key == key
-
-
-def test_job_url_invalid_message_carries_text():
-    with pytest.raises(InvalidJobUrlError) as info:
-        JobUrl.parse("foo bar")
-    assert info.value.message == Message("error.url_invalid", {"text": "foo bar"})
 
 
 # ---------- Position ----------

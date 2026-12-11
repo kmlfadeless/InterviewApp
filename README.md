@@ -65,8 +65,16 @@ where it helps, offers the access-code field. The OpenRouter key's own credit li
 - Nothing is stored on disk or in the database except the spending counters: CVs, answers, prompts and results live
   only in the browser session's memory. Logs contain error types only; visitors never see exception details.
 - OpenRouter is asked for zero-data-retention endpoints that don't collect data (`zdr`, `data_collection: deny`).
-- Fetching job postings by URL is disabled here (`JOB_URL_FETCH_ENABLED`): even with its private-address checks on
-  every redirect, a server-side fetcher is an SSRF/DNS-rebinding surface. The Cloud version keeps it.
+- Job posting import (no general URL fetching): a pasted link is accepted only for one posting on Greenhouse, Lever
+  or Ashby, matched by exact host name (`interview/models/job_url.py`). Greenhouse and Lever are imported through
+  their public job board APIs, Ashby from the posting page's schema.org JobPosting JSON-LD. Platforms whose terms
+  forbid automated retrieval (LinkedIn, Indeed, StepStone, Arbeitsagentur) are not supported; for those, and any
+  other site, the visitor pastes the description. The fetcher (`web_page_fetcher.py`) talks
+  only to `boards-api.greenhouse.io`, `api.lever.co`, `api.eu.lever.co` and `jobs.ashbyhq.com`: https/443 only, every
+  DNS answer must be public and the connection goes to that checked address with TLS verified for the host name
+  (no DNS rebinding), redirects only on the same host and checked again, no proxies/cookies/credentials, timeouts,
+  size caps, 3 imports at once, 5 per visitor and 30 in total per minute. Imported text is reduced to plain text
+  (no scripts, hidden elements or invisible characters) and given to the model as marked, untrusted data.
 - Streamlit telemetry is off.
 
 ## Deployment (self-hosted)
@@ -116,7 +124,6 @@ USAGE_HASH_SALT=...               # any long random string
 # LLM_MAX_CONCURRENT_REQUESTS=8
 # LLM_TIMEOUT_SECONDS=90
 # OPENROUTER_ZDR=true             # false allows non-ZDR endpoints
-# JOB_URL_FETCH_ENABLED=false     # true shows the job-link field
 # TRUSTED_PROXY_IP_HEADER=        # e.g. X-Real-IP, only behind a proxy that overwrites it
 # USAGE_DB_HOST= USAGE_DB_PORT=3306 USAGE_DB_NAME=interview_app USAGE_DB_USER=interview_app USAGE_DB_PASSWORD=
 ```

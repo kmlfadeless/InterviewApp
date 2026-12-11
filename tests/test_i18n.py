@@ -49,9 +49,11 @@ def test_translate_falls_back_to_english_then_key():
 
 
 def test_error_carries_translatable_message():
-    err = PageUnavailableError("error.page_refused", status=403)
-    assert err.message == Message("error.page_refused", {"status": 403})
-    assert "403" in translate("en", err.message)
+    err = PageUnavailableError("error.import_unavailable", detail="http_403")
+    assert err.message == Message("error.import_unavailable", {"detail": "http_403"})
+    assert translate("en", err.message) == (
+        "Unable to import this job posting automatically. Please copy and paste the job description manually."
+    )  # the detail is never shown
 
 
 # ---------- locale files ----------

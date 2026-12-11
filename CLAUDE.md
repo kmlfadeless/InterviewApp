@@ -100,9 +100,15 @@ dict-like store).
   everything else works without it. `use_demo_cv()` analyses the fictional `interview/assets/demo_cv.pdf`
   (`cv_demo`, no consent needed). Error messages shown to users never contain exception details (`{detail}` params
   stay internal; `client.showErrorDetails = "none"`).
-- `WebPageFetcher` blocks private/loopback hosts on every request, including redirects (SSRF guard for pasted
-  links) — keep that when changing it. On `main` the job-link field is off unless `JOB_URL_FETCH_ENABLED` is true
-  (`controller.job_url_enabled`; the VPS keeps it off because of DNS rebinding); the typed title/description still work.
+- Job links: `JobUrl.parse` accepts only a link to ONE posting on the platforms in `JOB_BOARDS` (Greenhouse, Lever,
+  Ashby; exact host names, per-platform path/id patterns; the canonical link is rebuilt from the ids). Anything else
+  raises `UnsupportedJobBoardError`. Only add platforms whose terms allow automated retrieval of a posting (LinkedIn,
+  Indeed, StepStone and the Arbeitsagentur forbid it).
+  `WebPageFetcher` is not a general fetcher: it only requests URLs it builds itself on `FETCH_HOSTS` (Greenhouse and
+  Lever APIs, Ashby posting pages), resolves once and requires every address to be public, connects to that IP
+  with `sni_hostname` (TLS still verified), follows no redirects except checked ones on the same host, ignores proxy
+  env vars, caps time and size and is rate limited (`FetchLimiter`). Every failure is `error.import_unavailable`
+  (the reason only in `detail`). Never add a fallback that fetches arbitrary URLs, and keep the allowlist in code.
 - Deployment (`main`): `Dockerfile` + `.github/workflows/deploy.yml` (tests → GHCR image → SSH forced command on the
   VPS, see the infrastructure repository's `docs/interview-app.md`). The `streamlit-cloud` branch is deployed by
   Streamlit Community Cloud and keeps Upstash, its models and its own privacy text: never merge `main` into it; port only

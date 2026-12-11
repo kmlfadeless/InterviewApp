@@ -87,7 +87,11 @@ carry the risk that authorities there access the data and that your rights are h
 - **In your browser:** a strictly necessary cookie (`_streamlit_xsrf`) that protects file uploads, and technical
   settings of the interface in local storage (Section 25(2) no. 2 TDDDG). Streamlit's usage statistics are turned off.
 
-Fetching job postings from a link is disabled in this version; you can paste the description instead.
+**Job posting links:** if you paste a link to a job posting on Greenhouse, Lever or Ashby, the server retrieves
+this one posting from the platform (Greenhouse and Lever via their public job board interfaces). The platform sees
+the server's IP address, not yours, and receives no data about you apart from the posting address. The posting text
+then goes to the AI model like a description you typed (section 5). Postings on other sites are not retrieved; you
+can paste their description instead.
 
 ## 7. CV (optional)
 

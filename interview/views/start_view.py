@@ -55,7 +55,7 @@ def _job_url_field(controller: InterviewController) -> None:
         label,
         key="job_url_input",
         value=state.job_url,
-        placeholder="https://company.com/careers/senior-python-developer",
+        placeholder="https://job-boards.greenhouse.io/company/jobs/1234567",
         help=t("start.job_url_help"),
         on_change=lambda: controller.submit_job_url(st.session_state.get("job_url_input", "")),
     )
@@ -68,6 +68,7 @@ def _job_url_field(controller: InterviewController) -> None:
         help=t("start.fetch_help"),
         on_click=lambda: controller.fetch_job_url(st.session_state.get("job_url_input", "")),
     )
+    st.caption(t("start.job_url_platforms"))
     if state.url_error:
         st.error(t(state.url_error), icon=":material/link_off:")
 
@@ -351,8 +352,7 @@ def render(controller: InterviewController) -> None:
     usage_panel(controller)
 
     _model_picker(controller)
-    if controller.job_url_enabled:
-        _job_url_field(controller)
+    _job_url_field(controller)
     name = _position_field(controller)
     description = _description_field(controller)
     _cv_field(controller)

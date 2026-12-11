@@ -143,8 +143,9 @@ class FakeDetector:
         self.error = error
         self.calls: list[tuple] = []
 
-    def detect(self, raw_url: str, language: Language = Language.default()) -> Position:
+    def detect(self, raw_url: str, language: Language = Language.default(), client: str = "") -> Position:
         self.calls.append((raw_url, language))
+        self.clients = getattr(self, "clients", []) + [client]
         if self.error:
             raise self.error
         position = self.position or Position(name="Backend Developer")
@@ -205,8 +206,14 @@ def fake_connector() -> FakeConnector:
 def _no_api_key(monkeypatch):
     """Make sure nothing accidentally uses a real key from `.env` — nor the real usage store: with a database
     configured the tests would spend the production budgets and access-code attempts (in-memory store instead).
-    The job-link flow is tested enabled (it is off by default on the server)."""
+    No test may reach a job platform: the fetcher's DNS lookups fail unless a test fakes them."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
     monkeypatch.setenv("USAGE_DB_HOST", "")
     monkeypatch.setenv("TRUSTED_PROXY_IP_HEADER", "")
-    monkeypatch.setenv("JOB_URL_FETCH_ENABLED", "true")
+    from interview.services import web_page_fetcher
+
+    def no_dns(*_args, **_kwargs):
+        raise AssertionError("tests must not resolve real host names")
+
+    monkeypatch.setattr(web_page_fetcher.socket, "getaddrinfo", no_dns)
+    monkeypatch.setattr(web_page_fetcher, "LIMITER", web_page_fetcher.FetchLimiter())  # fresh rate limits per test

@@ -90,7 +90,12 @@ Abs. 1 lit. f DSGVO. Weitere Informationen: [Datenschutzerklärung von OpenRoute
   Einstellungen der Oberfläche im lokalen Speicher (§ 25 Abs. 2 Nr. 2 TDDDG). Die Nutzungsstatistik von Streamlit ist
   abgeschaltet.
 
-Das Abrufen von Stellenanzeigen per Link ist in dieser Version deaktiviert; Sie können die Beschreibung einfügen.
+**Links zu Stellenanzeigen:** Wenn Sie einen Link zu einer Stellenanzeige bei Greenhouse, Lever oder Ashby
+einfügen, ruft der Server genau diese eine Anzeige bei der Plattform ab (bei Greenhouse und Lever über deren
+öffentliche Job-Board-Schnittstellen). Die Plattform sieht die IP-Adresse des Servers, nicht Ihre, und erhält außer
+der Adresse der Anzeige keine Daten über Sie. Der Text der Anzeige geht anschließend wie eine selbst eingegebene
+Beschreibung an das KI-Modell (Abschnitt 5). Anzeigen auf anderen Websites werden nicht abgerufen; Sie können deren
+Beschreibung stattdessen einfügen.
 
 ## 7. Lebenslauf (optional)
 
