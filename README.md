@@ -90,6 +90,7 @@ an internal Docker network, with no public port.
 | `make start` | builds the production image and starts it at http://localhost:8501 (in the background); the source folders are mounted, so saved changes reload the app |
 | `make stop` / `make restart` | stops / restarts it (`make restart` also picks up `.env` changes) |
 | `make logs` | follows the app output (Ctrl+C to leave) |
+| `make test` | only the tests (pytest), in the same Linux container as `make check` |
 | `make check` | the CI checks in a Linux container: ruff lint, ruff format, pytest |
 
 Settings come from `.env` (below); without `OPENROUTER_API_KEY` the app starts but the AI features don't work. After
