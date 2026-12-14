@@ -1,5 +1,6 @@
 {
   "app.title": "AI Interview",
+  "start.author": "by [Kostiantyn Lozhkin]({url})",
   "lang.selected": "selected",
 
   "start.load_failed": "Could not load the questions. Please try again.",
@@ -174,6 +175,7 @@
   "usage.code_accepted": "Access code accepted: your daily limit is now ${limit}. Picking up where you left off.",
 
   "legal.notice": "**Educational AI demo:** a non-commercial, experimental learning project for practising job interviews on your own. You are interacting with an AI system. Its questions, scores and advice can be wrong, are not a professional assessment of a candidate and don't guarantee success in an interview, so judge them critically. What you enter is sent to external AI providers via OpenRouter ([privacy notice]({privacy})).",
+  "legal.author": "Made by Kostiantyn Lozhkin",
   "legal.impressum": "Legal notice",
   "legal.privacy": "Privacy",
   "legal.clear_session": "Clear my data",

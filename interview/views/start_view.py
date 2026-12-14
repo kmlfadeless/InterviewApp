@@ -4,7 +4,7 @@ from interview.controllers import InterviewController
 from interview.models import AnswerLength, CvMatch, InterviewSettings, LlmModel, Position
 from interview.views.components import escape_markdown as _md
 from interview.views.components import language_switcher, loading_overlay, score_card
-from interview.views.components.legal import privacy_url
+from interview.views.components.legal import PORTFOLIO_URLS, privacy_url
 from interview.views.components.usage_panel import usage_panel
 
 
@@ -347,6 +347,8 @@ def render(controller: InterviewController) -> None:
     language_switcher(state.language, controller.set_language, t("lang.selected"))
     with st.container(horizontal_alignment="center"):
         st.title(f"💼 {t('app.title')}", anchor=False, width="content")
+        # The author's byline, on the start page only (the footer links the portfolio on every screen).
+        st.caption(t("start.author", url=PORTFOLIO_URLS[state.language]), width="content")
     if state.error:
         st.error(t(state.error))
     usage_panel(controller)

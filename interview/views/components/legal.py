@@ -12,6 +12,13 @@ IMPRESSUM_URLS = {
     Language.ENGLISH: "https://lozhkin.dev/legal-notice/",
     Language.RUSSIAN: "https://lozhkin.dev/legal-notice/",
 }
+# The author's portfolio, linked in the footer.
+PORTFOLIO_URLS = {
+    Language.GERMAN: "https://lozhkin.dev/de/",
+    Language.UKRAINIAN: "https://lozhkin.dev/uk/",
+    Language.ENGLISH: "https://lozhkin.dev/",
+    Language.RUSSIAN: "https://lozhkin.dev/",
+}
 # The privacy notice is a page of this app (see `privacy_view`): German is binding, English a translation.
 PRIVACY_PAGE = "privacy"
 
@@ -46,7 +53,7 @@ def ai_notice(controller: InterviewController) -> None:
 
 
 def footer(controller: InterviewController) -> None:
-    """Links to the Impressum and the privacy notice, plus "clear my data" (every screen)."""
+    """Links to the author's portfolio, the Impressum and the privacy notice, plus "clear my data" (every screen)."""
     t, language = controller.t, controller.state.language
 
     def clear() -> None:
@@ -60,7 +67,8 @@ def footer(controller: InterviewController) -> None:
     st.divider()
     with st.container(key="legal_footer", horizontal=True, horizontal_alignment="center", vertical_alignment="center"):
         st.markdown(
-            f"[{t('legal.impressum')}]({IMPRESSUM_URLS[language]}) · [{t('legal.privacy')}]({privacy_url(language)})",
+            f"[{t('legal.author')}]({PORTFOLIO_URLS[language]}) · [{t('legal.impressum')}]({IMPRESSUM_URLS[language]})"
+            f" · [{t('legal.privacy')}]({privacy_url(language)})",
             width="content",
         )
         st.button(

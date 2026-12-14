@@ -1,5 +1,6 @@
 {
   "app.title": "KI-Vorstellungsgespräch",
+  "start.author": "von [Kostiantyn Lozhkin]({url})",
   "lang.selected": "ausgewählt",
 
   "start.load_failed": "Die Fragen konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
@@ -174,6 +175,7 @@
   "usage.code_accepted": "Zugangscode akzeptiert: Ihr Tageslimit beträgt jetzt ${limit}. Es geht dort weiter, wo Sie aufgehört haben.",
 
   "legal.notice": "**KI-Lerndemo:** ein nicht-kommerzielles, experimentelles Lernprojekt zum selbstständigen Üben von Vorstellungsgesprächen. Sie interagieren mit einem KI-System. Seine Fragen, Bewertungen und Tipps können falsch sein, sind keine professionelle Beurteilung von Bewerberinnen und Bewerbern und garantieren keinen Erfolg im Vorstellungsgespräch – prüfen Sie sie kritisch. Ihre Eingaben werden über OpenRouter an externe KI-Anbieter übermittelt ([Datenschutzerklärung]({privacy})).",
+  "legal.author": "Erstellt von Kostiantyn Lozhkin",
   "legal.impressum": "Impressum",
   "legal.privacy": "Datenschutz",
   "legal.clear_session": "Meine Daten löschen",
