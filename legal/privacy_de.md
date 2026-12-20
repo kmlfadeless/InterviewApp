@@ -6,8 +6,11 @@ Datenschutzerklärung (dort in der App verlinkt).
 
 ## 1. Verantwortlicher
 
-Kostiantyn Lozhkin, Berlin, Deutschland · E-Mail: [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev) ·
-vollständige Anschrift: [Impressum](https://lozhkin.dev/de/impressum/). Ein Datenschutzbeauftragter ist nicht bestellt.
+Kostiantyn Lozhkin, Berlin, Deutschland · E-Mail: [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev)
+
+Die vollständige Postanschrift steht im [Impressum](https://lozhkin.dev/de/impressum/) (Name, Postleitzahl, Ort und
+Land; Straße und Hausnummer über „Vollständige Postanschrift anzeigen“). Ein Datenschutzbeauftragter ist nicht
+bestellt (nicht erforderlich).
 
 ## 2. Worum es geht
 
@@ -108,11 +111,24 @@ Fragen, Punktzahlen, Bewertungen und Empfehlungen werden automatisiert von KI-Mo
 eigenen Übung, haben keine rechtliche oder ähnlich erhebliche Wirkung und werden an niemanden weitergegeben. Eine
 automatisierte Entscheidung im Sinne von Art. 22 DSGVO findet nicht statt.
 
-## 9. Verschlüsselung
+## 9. Kontakt per E-Mail
+
+Wenn Sie mir eine E-Mail schreiben, verarbeite ich Ihre Adresse und den Inhalt Ihrer Nachricht, um zu antworten.
+**Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO (Beantwortung von Anfragen), bei Anfragen zu einem möglichen
+Arbeits- oder Vertragsverhältnis Art. 6 Abs. 1 lit. b DSGVO. Nachrichten werden gelöscht, sobald sie nicht mehr
+benötigt werden und keine gesetzlichen Aufbewahrungspflichten bestehen.
+
+E-Mails werden über den Dienst der Zoho Corporation, 4141 Hacienda Drive, Pleasanton, CA 94588, USA, gespeichert und
+übertragen; das Postfach liegt derzeit in Zohos Rechenzentrum in den USA. Die Übermittlung in die USA erfolgt auf
+Grundlage des Angemessenheitsbeschlusses der Europäischen Kommission zum EU-US Data Privacy Framework (Art. 45
+DSGVO), unter dem Zoho zertifiziert ist. Im Dezember 2026 habe ich bei Zoho beantragt, das Postfach in Zohos
+Rechenzentrum in der EU zu verlegen; bis zum Abschluss des Umzugs werden E-Mails weiterhin in den USA verarbeitet.
+
+## 10. Verschlüsselung
 
 Die App ist über HTTPS erreichbar; auch die Verbindungen zu OpenRouter und Upstash sind TLS-verschlüsselt.
 
-## 10. Ihre Rechte
+## 11. Ihre Rechte
 
 Sie haben das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung (Art. 18),
 Datenübertragbarkeit (Art. 20) und **Widerspruch** gegen Verarbeitungen nach Art. 6 Abs. 1 lit. f DSGVO (Art. 21)
@@ -125,9 +141,9 @@ Sie können sich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSG
 Beauftragten für Datenschutz und Informationsfreiheit, Alt-Moabit 59–61, 10555 Berlin,
 [www.datenschutz-berlin.de](https://www.datenschutz-berlin.de/).
 
-## 11. Pflicht zur Bereitstellung
+## 12. Pflicht zur Bereitstellung
 
 Sie sind nicht verpflichtet, Daten bereitzustellen. Ohne die Inhalte aus Abschnitt 4 können die KI-Funktionen nicht
 genutzt werden; ohne Lebenslauf funktioniert die App vollständig, nur ohne Fragen zum Lebenslauf.
 
-Siehe auch: [Impressum](https://lozhkin.dev/de/impressum/)
+Siehe auch: [Nutzungsbedingungen](?page=terms&lang=de) · [Impressum](https://lozhkin.dev/de/impressum/)

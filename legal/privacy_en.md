@@ -6,8 +6,11 @@ interview.lozhkin.dev has its own privacy notice (linked in that app).
 
 ## 1. Controller
 
-Kostiantyn Lozhkin, Berlin, Germany · Email: [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev) ·
-full address: [Legal notice](https://lozhkin.dev/legal-notice/). No data protection officer has been appointed.
+Kostiantyn Lozhkin, Berlin, Germany · Email: [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev)
+
+The full postal address is in the [legal notice](https://lozhkin.dev/legal-notice/) (name, postal code, city and
+country; street and house number via "Show full postal address"). No data protection officer has been appointed
+(not required).
 
 ## 2. What this is
 
@@ -104,11 +107,23 @@ Questions, scores, evaluations and recommendations are generated automatically b
 own practice, have no legal or similarly significant effect and are not shared with anyone. No automated decision
 within the meaning of Art. 22 GDPR takes place.
 
-## 9. Encryption
+## 9. Contact by email
+
+If you send me an email, I process your address and the content of your message to reply. **Legal basis:**
+Art. 6(1)(f) GDPR (answering enquiries), or Art. 6(1)(b) GDPR where it concerns a prospective employment or
+contract. Messages are deleted when they are no longer needed and no statutory retention obligations apply.
+
+Emails are stored and transmitted by the service of Zoho Corporation, 4141 Hacienda Drive, Pleasanton, CA 94588,
+USA; the mailbox is currently in Zoho's data centre in the USA. The transfer to the USA is based on the European
+Commission's adequacy decision on the EU-US Data Privacy Framework (Art. 45 GDPR), under which Zoho is certified. In
+December 2026 I asked Zoho to move the mailbox to its data centre in the EU; until the move is complete, emails
+continue to be processed in the USA.
+
+## 10. Encryption
 
 The app is served over HTTPS; the connections to OpenRouter and Upstash are TLS-encrypted too.
 
-## 10. Your rights
+## 11. Your rights
 
 You have the right of access (Art. 15), rectification (Art. 16), erasure (Art. 17), restriction (Art. 18), data
 portability (Art. 20) and to **object** to processing based on Art. 6(1)(f) GDPR (Art. 21), and the right to withdraw
@@ -120,9 +135,9 @@ You can lodge a complaint with a data protection supervisory authority (Art. 77 
 Data Protection and Freedom of Information, Alt-Moabit 59–61, 10555 Berlin,
 [www.datenschutz-berlin.de](https://www.datenschutz-berlin.de/).
 
-## 11. Obligation to provide data
+## 12. Obligation to provide data
 
 You are not obliged to provide any data. Without the content in section 4 the AI features cannot be used; without a CV
 the app works fully, only without questions about the CV.
 
-See also: [Legal notice](https://lozhkin.dev/legal-notice/)
+See also: [Terms of use](?page=terms&lang=en) · [Legal notice](https://lozhkin.dev/legal-notice/)

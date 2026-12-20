@@ -180,6 +180,7 @@
   "legal.author": "Автор: Kostiantyn Lozhkin",
   "legal.impressum": "Impressum (выходные данные)",
   "legal.privacy": "Конфиденциальность",
+  "legal.terms": "Условия использования",
   "legal.clear_session": "Очистить мои данные",
   "legal.clear_session_help": "Удаляет резюме, данные вакансии, ответы и результаты из этой сессии.",
   "legal.session_cleared": "Данные вашей сессии очищены."

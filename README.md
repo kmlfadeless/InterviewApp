@@ -30,7 +30,7 @@ shared changes (legal notices, UI) are ported between them.
 ## Architecture
 
 ```
-app.py                       entry point: usage guard, routing (privacy page / stages)
+app.py                       entry point: usage guard, routing (legal pages / stages)
 interview/
   views/                     Streamlit pages and components (the only layer that imports Streamlit)
   controllers/               InterviewController: state machine over st.session_state, no widgets
@@ -39,6 +39,7 @@ interview/
 prompts/*.md                 every LLM prompt, with {language} placeholders
 locales/<en|de|uk|ru>.json   UI texts (same keys in all four)
 legal/privacy_<de|en>.md     the privacy notice of this deployment
+legal/terms_<de|en>.md       the terms of use (free study project, provided as is, liability)
 ```
 
 MVC with one dependency direction (views → controller → services → models). Every LLM step is a single call through
@@ -47,8 +48,9 @@ scored locally. More detail for contributors: [CLAUDE.md](CLAUDE.md).
 
 ## Privacy
 
-- An AI notice on every screen; a footer with the [Impressum](https://lozhkin.dev/legal-notice/), the privacy notice of
-  this version (`?page=privacy`, German binding, English translation), the source and a **Clear my data** button.
+- An AI notice on every screen; a footer with the author link, the [Impressum](https://lozhkin.dev/legal-notice/),
+  the privacy notice of this version (`?page=privacy`) and the terms of use (`?page=terms`; both German binding,
+  English translation) and a **Clear my data** button.
 - CV upload needs explicit consent (unticked by default) after a notice that the text goes via OpenRouter to the model
   provider; unticking discards the CV and everything derived from it. A fictional demo CV works without consent.
 - CVs, answers, prompts and results live only in the session's memory; only the spending counters (salted IP hashes)

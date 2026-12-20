@@ -1,4 +1,4 @@
-"""The AI notice at the top and the legal footer of every screen (Impressum, privacy notice, clear data)."""
+"""The AI notice at the top and the legal footer of every screen (Impressum, privacy, terms of use, clear data)."""
 
 import streamlit as st
 
@@ -19,8 +19,11 @@ PORTFOLIO_URLS = {
     Language.ENGLISH: "https://lozhkin.dev/",
     Language.RUSSIAN: "https://lozhkin.dev/",
 }
-# The privacy notice is a page of this app (see `privacy_view`): German is binding, English a translation.
+# The privacy notice and the terms of use are pages of this app (see `privacy_view`): German is binding, English a
+# translation.
 PRIVACY_PAGE = "privacy"
+TERMS_PAGE = "terms"
+LEGAL_PAGES = (PRIVACY_PAGE, TERMS_PAGE)
 
 # The app is a demo and must not appear in search engines (no page of it). Streamlit has no setting for <head>, so the
 # tag is added from the page; the self-hosted server also sends `X-Robots-Tag` and has it in the HTML it serves.
@@ -40,10 +43,15 @@ def noindex() -> None:
     st.html(_NOINDEX_JS, unsafe_allow_javascript=True)
 
 
+def legal_page_url(page: str, language: Language) -> str:
+    """Relative link to a legal page in the language closest to `language` (opens in a new tab: Streamlit renders
+    Markdown links with target=_blank, so a running interview is never left)."""
+    return f"?page={page}&lang={'de' if Language(language) == Language.GERMAN else 'en'}"
+
+
 def privacy_url(language: Language) -> str:
-    """Relative link to the privacy notice in the language closest to `language` (opens in a new tab: Streamlit
-    renders Markdown links with target=_blank, so a running interview is never left)."""
-    return f"?page={PRIVACY_PAGE}&lang={'de' if Language(language) == Language.GERMAN else 'en'}"
+    """Relative link to the privacy notice (see `legal_page_url`)."""
+    return legal_page_url(PRIVACY_PAGE, language)
 
 
 def ai_notice(controller: InterviewController) -> None:
@@ -53,7 +61,8 @@ def ai_notice(controller: InterviewController) -> None:
 
 
 def footer(controller: InterviewController) -> None:
-    """Links to the author's portfolio, the Impressum and the privacy notice, plus "clear my data" (every screen)."""
+    """Links to the author's portfolio, the Impressum, the privacy notice and the terms of use, plus "clear my data"
+    (every screen)."""
     t, language = controller.t, controller.state.language
 
     def clear() -> None:
@@ -68,7 +77,8 @@ def footer(controller: InterviewController) -> None:
     with st.container(key="legal_footer", horizontal=True, horizontal_alignment="center", vertical_alignment="center"):
         st.markdown(
             f"[{t('legal.author')}]({PORTFOLIO_URLS[language]}) · [{t('legal.impressum')}]({IMPRESSUM_URLS[language]})"
-            f" · [{t('legal.privacy')}]({privacy_url(language)})",
+            f" · [{t('legal.privacy')}]({privacy_url(language)})"
+            f" · [{t('legal.terms')}]({legal_page_url(TERMS_PAGE, language)})",
             width="content",
         )
         st.button(
