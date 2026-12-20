@@ -24,7 +24,7 @@ assessment of your skills.
 ## Architecture
 
 ```
-app.py                       entry point: visitor IP, usage guard, routing (privacy page / stages)
+app.py                       entry point: visitor IP, usage guard, routing (legal pages / stages)
 interview/
   views/                     Streamlit pages and components (the only layer that imports Streamlit)
   controllers/               InterviewController: state machine over st.session_state, no widgets
@@ -33,6 +33,7 @@ interview/
 prompts/*.md                 every LLM prompt, with {language} placeholders
 locales/<en|de|uk|ru>.json   UI texts (same keys in all four)
 legal/privacy_<de|en>.md     the privacy notice of this deployment
+legal/terms_<de|en>.md       the terms of use (free study project, provided as is, liability)
 ```
 
 MVC with one dependency direction (views → controller → services → models). Every LLM step is a single call through
@@ -58,8 +59,12 @@ where it helps, offers the access-code field. The OpenRouter key's own credit li
 
 ## Privacy and safety
 
-- An AI notice on every screen; a footer with the [Impressum](https://lozhkin.dev/legal-notice/), the privacy notice
-  (`?page=privacy`, German binding, English translation), the source and a **Clear my data** button.
+- An AI notice on every screen; a footer with the author link, the [Impressum](https://lozhkin.dev/legal-notice/),
+  the privacy notice (`?page=privacy`) and the terms of use (`?page=terms`; both German binding, English translation)
+  and a **Clear my data** button.
+- Analytics (VPS only): Matomo on the server imports page loads and results PDF downloads from the nginx access log
+  (no cookies, no tracker; nothing from inside the app). Configured in the infrastructure repository
+  (`docs/analytics.md`); the privacy notice describes it.
 - CV upload needs explicit consent (unticked by default) after a notice that the text goes via OpenRouter to the model
   provider; unticking discards the CV and everything derived from it. A fictional demo CV works without consent.
 - Nothing is stored on disk or in the database except the spending counters: CVs, answers, prompts and results live

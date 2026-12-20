@@ -88,9 +88,11 @@ dict-like store).
 - Legal and privacy (every screen, `views/components/legal.py`): `ai_notice` at the top (educational AI demo, AI can be
   wrong, not a professional assessment; Art. 50 AI Act) and `footer` at the bottom (author link to the portfolio lozhkin.dev, Impressum on lozhkin.dev — never copy
   the postal address here —, privacy notice, "Clear my data" → `controller.clear_session()` plus widget state).
-  The privacy notice is `?page=privacy&lang=de|en` (`views/privacy_view.py`, text in `legal/privacy_<de|en>.md`, German
-  binding). Its text describes this deployment's hosting and data flows: each branch (`main` = VPS,
+  The privacy notice is `?page=privacy&lang=de|en` and the terms of use (free study project, as is, liability) are
+  `?page=terms` (`views/privacy_view.py`, texts in `legal/<page>_<de|en>.md`, German binding). The privacy text describes this deployment's hosting and data flows: each branch (`main` = VPS,
   `streamlit-cloud` = Community Cloud) has its own text — keep it true when infrastructure, models or data flows change.
+  On `main` it also describes the server-side Matomo analytics (page loads, privacy notice, results PDF; configured in
+  the infrastructure repository's `analytics_sites`); `streamlit-cloud` has no analytics. The terms are the same on both.
 - No page may be indexed by search engines: `app.py` calls `legal.noindex()` (robots meta tag via `st.html`) before
   anything else, the privacy page included; on `main` the Docker image also has it in Streamlit's `index.html` and
   nginx sends `X-Robots-Tag`. Don't add a `robots.txt` block (crawlers would no longer see the tag).

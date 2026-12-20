@@ -5,8 +5,11 @@ Lernversion auf Streamlit Community Cloud gilt deren eigene Datenschutzerklärun
 
 ## 1. Verantwortlicher
 
-Kostiantyn Lozhkin, Berlin, Deutschland · E-Mail: [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev) ·
-vollständige Anschrift: [Impressum](https://lozhkin.dev/de/impressum/). Ein Datenschutzbeauftragter ist nicht bestellt.
+Kostiantyn Lozhkin, Berlin, Deutschland · E-Mail: [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev)
+
+Die vollständige Postanschrift steht im [Impressum](https://lozhkin.dev/de/impressum/) (Name, Postleitzahl, Ort und
+Land; Straße und Hausnummer über „Vollständige Postanschrift anzeigen“). Ein Datenschutzbeauftragter ist nicht
+bestellt (nicht erforderlich).
 
 ## 2. Worum es geht
 
@@ -15,8 +18,9 @@ Weiterbildung. Sie können damit Vorstellungsgespräche üben: Die App erzeugt m
 bewertet Ihre Antworten und gibt Hinweise. **Sie interagieren dabei mit einem KI-System.** Die Ergebnisse können
 fehlerhaft sein und sind keine professionelle Beurteilung; die App ist nicht für Personalentscheidungen gedacht.
 
-Es gibt kein Benutzerkonto, keine Werbung und kein Tracking. Inhalte, die Sie eingeben, werden **nicht** auf dem
-Server gespeichert – weder auf der Festplatte noch in einer Datenbank noch in Logdateien (siehe Abschnitt 6).
+Es gibt kein Benutzerkonto, keine Werbung, kein Tracking-Skript und keine Cookies zur Analyse. Die Reichweite wird
+nur serverseitig aus den Logfiles gemessen (Abschnitt 5). Inhalte, die Sie eingeben, werden **nicht** auf dem
+Server gespeichert – weder auf der Festplatte noch in einer Datenbank noch in Logdateien (siehe Abschnitt 7).
 
 ## 3. Hosting
 
@@ -28,24 +32,68 @@ entgegen (HTTPS) und leitet sie an die App weiter.
 ## 4. Server-Logfiles
 
 Bei jedem Aufruf speichert nginx IP-Adresse, Datum und Uhrzeit, Hostname und Pfad einschließlich Parametern,
-Statuscode und Datenmenge, Referrer und User-Agent. Die App selbst überträgt Ihre Eingaben über eine
+Statuscode und Datenmenge, Referrer und User-Agent. Tritt ein Fehler auf, protokolliert der Server zusätzlich eine
+Fehlermeldung mit IP-Adresse und aufgerufener Adresse (Error-Log). Die App selbst überträgt Ihre Eingaben über eine
 WebSocket-Verbindung; sie erscheinen daher **nicht** in diesen Logfiles.
 
 **Zweck:** Auslieferung der App, Stabilität und Sicherheit des Servers (z. B. Abwehr von Angriffen und Missbrauch),
-Fehleranalyse. Die Logfiles werden dazu auf demselben Server automatisiert ausgewertet (GoAccess: Übersicht über
-Zugriffe, Crawler und verdächtige Anfragen; nur der Bericht über verdächtige Anfragen zeigt vollständige
-IP-Adressen). Aufrufe dieser App werden nicht in die Reichweitenmessung (Matomo) des Portfolios übernommen.
-**Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO (sicherer Betrieb). **Speicherdauer:** 7 Tage, danach automatische
-Löschung.
+Fehleranalyse. Die Logfiles werden dazu auf demselben Server automatisiert ausgewertet (Übersicht über Zugriffe,
+Crawler und verdächtige Anfragen; die Übersichten zeigen gekürzte IP-Adressen, nur der Bericht über verdächtige
+Anfragen enthält vollständige IP-Adressen). IP-Adressen, die wiederholt typische Angriffsziele aufrufen (z. B. nicht
+vorhandene Login- oder Konfigurationsseiten), werden automatisch für höchstens 24 Stunden gesperrt.
 
-## 5. Nutzung der App und Übermittlung an KI-Anbieter
+**Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO; mein berechtigtes Interesse ist der sichere und fehlerfreie Betrieb.
+**Speicherdauer:** Die Logfiles werden täglich rotiert und nach spätestens 8 Tagen automatisch gelöscht; die
+Übersichten werden stündlich aus den noch vorhandenen Logfiles neu erstellt. Sperren werden mit der IP-Adresse in
+einem eigenen Protokoll festgehalten, das nach spätestens 5 Wochen gelöscht wird.
+
+**Zugriff nach Ländern:** Anfragen aus bestimmten Ländern werden nicht beantwortet. Dazu ermittelt der Server bei
+jeder Anfrage das Land der IP-Adresse anhand einer auf dem Server gespeicherten Datenbank (DB-IP Lite); das Land wird
+nicht gespeichert, und es werden keine Daten an Dritte übermittelt. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO;
+mein berechtigtes Interesse ist die Entscheidung, in welchen Ländern ich die App anbiete.
+
+## 5. Reichweitenmessung (serverseitig, ohne Cookies)
+
+Um zu erfahren, wie oft die App genutzt wird, werte ich die Server-Logfiles mit der Open-Source-Software Matomo aus,
+die ich selbst auf demselben Server betreibe. Im Einzelnen:
+
+- Für die Reichweitenmessung wird auf Ihrem Gerät nichts gespeichert oder ausgelesen: keine Cookies, kein
+  Tracking-Skript. Ausgewertet werden nur Anfragen, die Ihr Browser ohnehin sendet, und zwar nur drei Arten davon:
+  das Laden der App, das Öffnen dieser Datenschutzerklärung und der Download des Ergebnis-PDFs (Zeitpunkt,
+  aufgerufene Adresse einschließlich Parametern, Referrer ohne seine Parameter, User-Agent).
+- Was Sie in der App tun – Eingaben, Lebenslauf, Fragen, Antworten, Ergebnisse –, läuft über die WebSocket-Verbindung
+  und wird **nicht** gemessen.
+- Die IP-Adresse wird **vor** der Übernahme in Matomo gekürzt (IPv4: letztes Byte entfernt, IPv6: auf die ersten
+  48 Bit). Matomo speichert höchstens die ersten zwei Bytes einer IPv4-Adresse bzw. die ersten 48 Bit einer
+  IPv6-Adresse.
+- Matomo fasst Anfragen anhand der gekürzten IP-Adresse und des User-Agents zu Besuchen zusammen. Die Daten sind
+  daher **pseudonymisiert, nicht anonymisiert**: Ihr Name und Ihre vollständige IP-Adresse werden nicht gespeichert,
+  zusammen mit Zeitpunkt, User-Agent und den aufgerufenen Seiten können die Besuchsdaten aber weiterhin
+  personenbezogen sein.
+- Land, Region und Stadt werden grob aus der gekürzten IP-Adresse anhand einer auf dem Server gespeicherten
+  Datenbank (DB-IP Lite) abgeleitet; es werden keine Daten an Dritte übermittelt.
+- Es werden keine websiteübergreifenden Nutzerprofile gebildet.
+
+**Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO. Mein berechtigtes Interesse ist es, die Reichweite und Nutzung
+meines Lernprojekts zu verstehen und es zu verbessern.
+
+**Speicherdauer:** Einzelne Besuchsdaten werden nach 180 Tagen gelöscht; der Löschlauf erfolgt mindestens alle
+7 Tage. Danach bleiben nur zusammengefasste Statistiken (z. B. Aufrufe pro Tag), die sich nicht auf einzelne Besuche
+beziehen. Tägliche Sicherungen auf demselben Server werden nach 14 Tagen gelöscht, sodass einzelne Besuchsdaten
+insgesamt höchstens etwa 201 Tage vorhanden sind.
+
+**Widerspruch:** Sie können der Reichweitenmessung jederzeit widersprechen (Art. 21 DSGVO), z. B. per E-Mail. Da ich
+Besucher nicht identifizieren kann (Art. 11 DSGVO), kann ich Ihren Widerspruch nur umsetzen, wenn Sie mir mitteilen,
+woran ich Ihre Anfragen erkenne (z. B. IP-Adresse und Zeitraum).
+
+## 6. Nutzung der App und Übermittlung an KI-Anbieter
 
 Wenn Sie die KI-Funktionen nutzen, werden die dafür nötigen Inhalte an **OpenRouter, Inc.**, 169 Madison Avenue,
 New York, NY 10016, USA, übermittelt und von dort an den Anbieter des gewählten KI-Modells weitergeleitet:
 
 - die eingegebene Stellenbezeichnung und Stellenbeschreibung,
 - die Interviewfragen, Ihre Antworten und die Bewertungen (für Auswertung und Zusammenfassung),
-- falls Sie einen Lebenslauf hochladen: dessen Text und das daraus erstellte Profil (Abschnitt 7),
+- falls Sie einen Lebenslauf hochladen: dessen Text und das daraus erstellte Profil (Abschnitt 8),
 - die gewählte Sprache und die Interview-Einstellungen.
 
 Ihre IP-Adresse wird **nicht** an OpenRouter übermittelt; die Anfragen stellt der Server. Je nach gewähltem Modell
@@ -74,7 +122,7 @@ schwerer durchsetzbar sind. Geben Sie deshalb bitte **keine vertraulichen oder s
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Bereitstellung der von Ihnen angeforderten Funktion) bzw. Art. 6
 Abs. 1 lit. f DSGVO. Weitere Informationen: [Datenschutzerklärung von OpenRouter](https://openrouter.ai/privacy).
 
-## 6. Was die App selbst speichert
+## 7. Was die App selbst speichert
 
 - **Sitzungsdaten:** Ihre Eingaben, der Lebenslauf, Fragen, Antworten und Ergebnisse liegen nur im Arbeitsspeicher
   der laufenden Sitzung. Sie verschwinden, wenn Sie die Sitzung schließen bzw. sie abläuft, oder sofort über
@@ -94,13 +142,13 @@ Abs. 1 lit. f DSGVO. Weitere Informationen: [Datenschutzerklärung von OpenRoute
 einfügen, ruft der Server genau diese eine Anzeige bei der Plattform ab (bei Greenhouse und Lever über deren
 öffentliche Job-Board-Schnittstellen). Die Plattform sieht die IP-Adresse des Servers, nicht Ihre, und erhält außer
 der Adresse der Anzeige keine Daten über Sie. Der Text der Anzeige geht anschließend wie eine selbst eingegebene
-Beschreibung an das KI-Modell (Abschnitt 5). Anzeigen auf anderen Websites werden nicht abgerufen; Sie können deren
+Beschreibung an das KI-Modell (Abschnitt 6). Anzeigen auf anderen Websites werden nicht abgerufen; Sie können deren
 Beschreibung stattdessen einfügen.
 
-## 7. Lebenslauf (optional)
+## 8. Lebenslauf (optional)
 
 Das Hochladen eines Lebenslaufs ist freiwillig. Erst nach Ihrer ausdrücklichen Einwilligung (Häkchen über dem
-Upload-Feld) wird der Text aus der PDF-Datei auf dem Server gelesen und zur Analyse wie in Abschnitt 5 beschrieben an
+Upload-Feld) wird der Text aus der PDF-Datei auf dem Server gelesen und zur Analyse wie in Abschnitt 6 beschrieben an
 OpenRouter und den Anbieter des gewählten Modells übermittelt. Die Datei selbst wird nicht gespeichert.
 
 **Rechtsgrundlage:** Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO; soweit der Lebenslauf besondere Kategorien
@@ -112,31 +160,45 @@ Lebenslauf und das Profil aus der Sitzung. Die Rechtmäßigkeit der bis dahin er
 Angaben zu Gesundheit, Religion o. Ä.), oder verwenden Sie einen fiktiven bzw. anonymisierten Lebenslauf. Die App
 bietet dafür einen erfundenen Demo-Lebenslauf an.
 
-## 8. Ausgaben der KI, automatisierte Entscheidungen
+## 9. Ausgaben der KI, automatisierte Entscheidungen
 
 Fragen, Punktzahlen, Bewertungen und Empfehlungen werden automatisiert von KI-Modellen erzeugt. Sie dienen nur Ihrer
 eigenen Übung, haben keine rechtliche oder ähnlich erhebliche Wirkung und werden an niemanden weitergegeben. Eine
 automatisierte Entscheidung im Sinne von Art. 22 DSGVO findet nicht statt.
 
-## 9. Verschlüsselung
+## 10. Kontakt per E-Mail
+
+Wenn Sie mir eine E-Mail schreiben, verarbeite ich Ihre Adresse und den Inhalt Ihrer Nachricht, um zu antworten.
+**Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO (Beantwortung von Anfragen), bei Anfragen zu einem möglichen
+Arbeits- oder Vertragsverhältnis Art. 6 Abs. 1 lit. b DSGVO. Nachrichten werden gelöscht, sobald sie nicht mehr
+benötigt werden und keine gesetzlichen Aufbewahrungspflichten bestehen.
+
+E-Mails werden über den Dienst der Zoho Corporation, 4141 Hacienda Drive, Pleasanton, CA 94588, USA, gespeichert und
+übertragen; das Postfach liegt derzeit in Zohos Rechenzentrum in den USA. Die Übermittlung in die USA erfolgt auf
+Grundlage des Angemessenheitsbeschlusses der Europäischen Kommission zum EU-US Data Privacy Framework (Art. 45
+DSGVO), unter dem Zoho zertifiziert ist. Im Dezember 2026 habe ich bei Zoho beantragt, das Postfach in Zohos
+Rechenzentrum in der EU zu verlegen; bis zum Abschluss des Umzugs werden E-Mails weiterhin in den USA verarbeitet.
+
+## 11. Verschlüsselung
 
 Die App ist ausschließlich über HTTPS erreichbar; auch die Verbindung zu OpenRouter ist TLS-verschlüsselt.
 
-## 10. Ihre Rechte
+## 12. Ihre Rechte
 
 Sie haben das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung (Art. 18),
 Datenübertragbarkeit (Art. 20) und **Widerspruch** gegen Verarbeitungen nach Art. 6 Abs. 1 lit. f DSGVO (Art. 21)
 sowie das Recht, eine Einwilligung jederzeit zu widerrufen (Art. 7 Abs. 3). Eine formlose E-Mail an
 [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev) genügt. Da die App keine Inhalte speichert und die
-Nutzungszähler nur pseudonym und kurzzeitig vorliegen, kann ich Sie dort in der Regel nicht wiedererkennen.
+Nutzungszähler und Besuchsdaten nur pseudonym vorliegen, kann ich Sie dort in der Regel nicht wiedererkennen.
 
 Sie können sich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO), z. B. bei der Berliner
 Beauftragten für Datenschutz und Informationsfreiheit, Alt-Moabit 59–61, 10555 Berlin,
 [www.datenschutz-berlin.de](https://www.datenschutz-berlin.de/).
 
-## 11. Pflicht zur Bereitstellung
+## 13. Pflicht zur Bereitstellung
 
-Sie sind nicht verpflichtet, Daten bereitzustellen. Ohne die Inhalte aus Abschnitt 5 können die KI-Funktionen nicht
-genutzt werden; ohne Lebenslauf funktioniert die App vollständig, nur ohne Fragen zum Lebenslauf.
+Sie sind nicht verpflichtet, Daten bereitzustellen. Ohne die in Abschnitt 4 genannten Daten kann die App nicht
+ausgeliefert werden; ohne die Inhalte aus Abschnitt 6 können die KI-Funktionen nicht genutzt werden; ohne
+Lebenslauf funktioniert die App vollständig, nur ohne Fragen zum Lebenslauf.
 
-Siehe auch: [Impressum](https://lozhkin.dev/de/impressum/)
+Siehe auch: [Nutzungsbedingungen](?page=terms&lang=de) · [Impressum](https://lozhkin.dev/de/impressum/)

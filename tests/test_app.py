@@ -110,6 +110,36 @@ def test_start_page_renders(at):
     assert at.button(key="start_btn").label == "Start interview"
 
 
+def test_footer_links_the_legal_pages(at):
+    footer = " ".join(m.value for m in at.markdown if "lozhkin.dev/legal-notice/" in m.value)
+    assert "[Made by Kostiantyn Lozhkin](https://lozhkin.dev/)" in footer
+    assert "[Privacy](?page=privacy&lang=en)" in footer
+    assert "[Terms of use](?page=terms&lang=en)" in footer
+
+
+@pytest.mark.parametrize(
+    ("page", "lang", "heading", "other"),
+    [
+        ("privacy", "de", "# Datenschutzerklärung", "[English](?page=privacy&lang=en)"),
+        ("privacy", "en", "# Privacy notice", "[Deutsch](?page=privacy&lang=de)"),
+        ("terms", "de", "# Nutzungsbedingungen", "[English](?page=terms&lang=en)"),
+        ("terms", "en", "# Terms of use", "[Deutsch](?page=terms&lang=de)"),
+        ("terms", "xx", "# Terms of use", "[Deutsch](?page=terms&lang=de)"),
+    ],
+)
+def test_legal_pages(llm, page, lang, heading, other):
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.query_params["page"] = page
+    at.query_params["lang"] = lang
+    at.run()
+    assert not at.exception
+    texts = [m.value for m in at.markdown]
+    assert any(text.startswith(heading) for text in texts)
+    assert other in texts
+    assert not at.button  # no app, no session data on these pages
+    llm.assert_not_called()
+
+
 def test_full_interview_flow(at, llm):
     _start(at)
     assert _state(at).stage == Stage.QUESTION

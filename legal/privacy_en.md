@@ -6,8 +6,11 @@ privacy notice (linked in that app).
 
 ## 1. Controller
 
-Kostiantyn Lozhkin, Berlin, Germany · Email: [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev) ·
-full postal address: [legal notice](https://lozhkin.dev/legal-notice/). No data protection officer is appointed.
+Kostiantyn Lozhkin, Berlin, Germany · Email: [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev)
+
+The full postal address is in the [legal notice](https://lozhkin.dev/legal-notice/) (name, postal code, city and
+country; street and house number via "Show full postal address"). No data protection officer has been appointed
+(not required).
 
 ## 2. What this is about
 
@@ -17,8 +20,9 @@ use it to practise job interviews: the app uses AI models to generate questions,
 **You are interacting with an AI system.** Its results can be wrong and are not a professional assessment; the app is
 not meant for hiring decisions.
 
-There is no user account, no advertising and no tracking. What you enter is **not** stored on the server – not on
-disk, not in a database and not in log files (see section 6).
+There is no user account, no advertising, no tracking script and no analytics cookies. Reach is measured only on the
+server, from the log files (section 5). What you enter is **not** stored on the server – not on disk, not in a
+database and not in log files (see section 7).
 
 ## 3. Hosting
 
@@ -29,23 +33,66 @@ The nginx web server accepts the connections (HTTPS) and forwards them to the ap
 ## 4. Server log files
 
 For every request nginx stores the IP address, date and time, host name and path including parameters, status code
-and size, referrer and user agent. The app transmits your input over a WebSocket connection, so it does **not**
+and size, referrer and user agent. If an error occurs, the server also records an error message with the IP address
+and the requested address (error log). The app transmits your input over a WebSocket connection, so it does **not**
 appear in these logs.
 
 **Purpose:** delivering the app, stability and security of the server (e.g. fending off attacks and abuse), error
-analysis. For this the logs are analysed automatically on the same server (GoAccess: overview of requests, crawlers
-and suspicious requests; only the report on suspicious requests shows full IP addresses). Requests to this app are
-not imported into the portfolio's audience measurement (Matomo). **Legal basis:** Art. 6(1)(f) GDPR (secure
-operation). **Retention:** 7 days, then deleted automatically.
+analysis. For this the logs are analysed automatically on the same server (overview of requests, crawlers and
+suspicious requests; the overviews show truncated IP addresses, only the report on suspicious requests contains full
+IP addresses). IP addresses that repeatedly request typical attack targets (e.g. non-existent login or configuration
+pages) are blocked automatically for at most 24 hours.
 
-## 5. Using the app and transfer to AI providers
+**Legal basis:** Art. 6(1)(f) GDPR; my legitimate interest is the secure and error-free operation of the app.
+**Retention:** the log files are rotated daily and deleted automatically after at most 8 days; the overviews are
+rebuilt every hour from the log files that still exist. Blocks are recorded with the IP address in a separate log,
+which is deleted after at most 5 weeks.
+
+**Access by country:** requests from certain countries are not answered. For this, the server looks up the country
+of the requesting IP address in a database stored on the server (DB-IP Lite) for each request; the country is not
+stored, and no data is passed to third parties. Legal basis: Art. 6(1)(f) GDPR; my legitimate interest is deciding
+in which countries I offer the app.
+
+## 5. Audience measurement (server-side, without cookies)
+
+To learn how often the app is used, I analyse the server log files with the open-source software Matomo, which I
+run myself on the same server. In detail:
+
+- For the audience measurement, nothing is stored on or read from your device: no cookies, no tracking script. Only
+  requests your browser sends anyway are analysed, and only three kinds of them: loading the app, opening this
+  privacy notice and downloading the results PDF (time, requested address including parameters, referrer without its
+  parameters, user agent).
+- What you do in the app – your input, CV, questions, answers, results – goes over the WebSocket connection and is
+  **not** measured.
+- The IP address is truncated **before** it enters Matomo (IPv4: last byte removed, IPv6: to the first 48 bits).
+  Matomo stores at most the first two bytes of an IPv4 address or the first 48 bits of an IPv6 address.
+- Matomo groups requests into visits by the truncated IP address and the user agent. The data is therefore
+  **pseudonymised, not anonymised**: your name and your full IP address are not stored, but together with time, user
+  agent and the pages viewed, the visit data can still be personal data.
+- Country, region and city are roughly derived from the truncated IP address using a database stored on the server
+  (DB-IP Lite); no data is passed to third parties.
+- No user profiles are built across websites.
+
+**Legal basis:** Art. 6(1)(f) GDPR. My legitimate interest is understanding the reach and use of my learning project
+and improving it.
+
+**Retention:** individual visit data is deleted after 180 days; the deletion job runs at least every 7 days. After
+that only aggregated statistics remain (e.g. page views per day), which do not relate to individual visits. Daily
+backups on the same server are deleted after 14 days, so individual visit data exists for at most about 201 days in
+total.
+
+**Objection:** you can object to the audience measurement at any time (Art. 21 GDPR), e.g. by email. As I cannot
+identify visitors (Art. 11 GDPR), I can only implement your objection if you tell me how to recognise your requests
+(e.g. IP address and time period).
+
+## 6. Using the app and transfer to AI providers
 
 When you use the AI features, the content they need is sent to **OpenRouter, Inc.**, 169 Madison Avenue, New York,
 NY 10016, USA, and forwarded from there to the provider of the chosen AI model:
 
 - the job title and job description you enter,
 - the interview questions, your answers and their evaluations (for grading and the summary),
-- if you upload a CV: its text and the profile created from it (section 7),
+- if you upload a CV: its text and the profile created from it (section 8),
 - the chosen language and interview settings.
 
 Your IP address is **not** sent to OpenRouter; the server makes the requests. Depending on the chosen model, these
@@ -73,7 +120,7 @@ carry the risk that authorities there access the data and that your rights are h
 **Legal basis:** Art. 6(1)(b) GDPR (providing the function you requested) or Art. 6(1)(f) GDPR. More information:
 [OpenRouter's privacy policy](https://openrouter.ai/privacy).
 
-## 6. What the app itself stores
+## 7. What the app itself stores
 
 - **Session data:** your input, the CV, questions, answers and results are kept only in the memory of the running
   session. They are gone when you close the session or it expires, or immediately via "Clear my data" at the bottom
@@ -90,14 +137,14 @@ carry the risk that authorities there access the data and that your rights are h
 **Job posting links:** if you paste a link to a job posting on Greenhouse, Lever or Ashby, the server retrieves
 this one posting from the platform (Greenhouse and Lever via their public job board interfaces). The platform sees
 the server's IP address, not yours, and receives no data about you apart from the posting address. The posting text
-then goes to the AI model like a description you typed (section 5). Postings on other sites are not retrieved; you
+then goes to the AI model like a description you typed (section 6). Postings on other sites are not retrieved; you
 can paste their description instead.
 
-## 7. CV (optional)
+## 8. CV (optional)
 
 Uploading a CV is voluntary. Only after your explicit consent (checkbox above the upload field) is the text read
 from the PDF on the server and sent for analysis to OpenRouter and the provider of the chosen model as described in
-section 5. The file itself is not stored.
+section 6. The file itself is not stored.
 
 **Legal basis:** your consent (Art. 6(1)(a) GDPR; where the CV contains special categories of personal data, e.g.
 health data, Art. 9(2)(a) GDPR). You can withdraw your consent at any time by unticking the checkbox: the app stops
@@ -107,31 +154,44 @@ remains lawful.
 **Please remove everything that isn't needed before uploading** (address, phone number, date of birth, photo,
 information on health, religion etc.), or use a fictional or anonymised CV. The app offers a made-up demo CV for this.
 
-## 8. AI output, automated decisions
+## 9. AI output, automated decisions
 
 Questions, scores, evaluations and recommendations are generated automatically by AI models. They are only for your
 own practice, have no legal or similarly significant effect and are not shared with anyone. No automated decision
 within the meaning of Art. 22 GDPR takes place.
 
-## 9. Encryption
+## 10. Contact by email
+
+If you send me an email, I process your address and the content of your message to reply. **Legal basis:**
+Art. 6(1)(f) GDPR (answering enquiries), or Art. 6(1)(b) GDPR where it concerns a prospective employment or
+contract. Messages are deleted when they are no longer needed and no statutory retention obligations apply.
+
+Emails are stored and transmitted by the service of Zoho Corporation, 4141 Hacienda Drive, Pleasanton, CA 94588,
+USA; the mailbox is currently in Zoho's data centre in the USA. The transfer to the USA is based on the European
+Commission's adequacy decision on the EU-US Data Privacy Framework (Art. 45 GDPR), under which Zoho is certified. In
+December 2026 I asked Zoho to move the mailbox to its data centre in the EU; until the move is complete, emails
+continue to be processed in the USA.
+
+## 11. Encryption
 
 The app is only available over HTTPS; the connection to OpenRouter is TLS-encrypted as well.
 
-## 10. Your rights
+## 12. Your rights
 
 You have the right of access (Art. 15), rectification (Art. 16), erasure (Art. 17), restriction (Art. 18), data
 portability (Art. 20) and to **object** to processing based on Art. 6(1)(f) GDPR (Art. 21), and you can withdraw
 consent at any time (Art. 7(3)). An informal email to [kostiantyn@lozhkin.dev](mailto:kostiantyn@lozhkin.dev) is
-enough. As the app stores no content and the usage counters are pseudonymous and short-lived, I usually cannot
+enough. As the app stores no content and the usage counters and visit data are pseudonymous, I usually cannot
 identify you in them.
 
 You can lodge a complaint with a data protection supervisory authority (Art. 77 GDPR), e.g. the Berlin Commissioner
 for Data Protection and Freedom of Information, Alt-Moabit 59–61, 10555 Berlin,
 [www.datenschutz-berlin.de](https://www.datenschutz-berlin.de/).
 
-## 11. Obligation to provide data
+## 13. Obligation to provide data
 
-You are not obliged to provide any data. Without the content listed in section 5 the AI features cannot be used;
-without a CV the app works fully, just without questions about the CV.
+You are not obliged to provide any data. Without the data listed in section 4 the app cannot be delivered; without
+the content listed in section 6 the AI features cannot be used; without a CV the app works fully, just without
+questions about the CV.
 
-See also: [Legal notice](https://lozhkin.dev/legal-notice/)
+See also: [Terms of use](?page=terms&lang=en) · [Legal notice](https://lozhkin.dev/legal-notice/)
