@@ -1,5 +1,7 @@
 """Daily spending limits: reservations, UTC reset, access code, operation lock, the stores and the wiring."""
 
+import re
+import threading
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -18,7 +20,7 @@ from interview.i18n import Message
 from interview.models import AnswerLength, Evaluation, InterviewResult
 from interview.services import OpenRouterConnector
 from interview.services.openrouter import response_cost
-from interview.services.usage_guard import AccessCodeResult, UsageGuard, UsageLimits
+from interview.services.usage_guard import AccessCodeResult, Reservation, UsageGuard, UsageLimits
 from interview.services.usage_store import MariaDbUsageStore, MemoryUsageStore
 from tests.conftest import FakeCvAnalyzer, FakeDetector, FakeGenerator
 
@@ -130,6 +132,46 @@ def test_spending_resets_at_utc_midnight(store):
     clock.now += timedelta(seconds=1)  # 00:00:00 UTC
     g.check()
     assert g.status() == (0, False, 0)  # the access code was for that day only
+
+
+def test_a_request_running_over_midnight_is_settled_on_the_day_it_was_charged(store):
+    clock = Clock(datetime(2026, 11, 6, 23, 59, 59, tzinfo=timezone.utc))
+    g = guard(store, clock)
+    reservation = g.reserve(0.08)
+    clock.now += timedelta(seconds=2)  # the reply arrives at 00:00:01 UTC
+    assert g.status() == (0, False, 0)  # a new day: nothing spent yet
+    g.settle(reservation, cost=0.01)
+    assert g.status() == (0, False, 0)  # the refund doesn't turn into credit for the new day
+    old_day = store.mget(list(reservation.keys))
+    assert [float(v) for v in old_day] == [pytest.approx(0.01), pytest.approx(0.01)]  # the old day: the actual cost
+
+
+def test_a_settlement_never_takes_a_total_below_zero(store, clock):
+    g = guard(store, clock)
+    reservation = g.reserve(0.05)
+    store.adjust(list(reservation.keys), -1.0, 60)  # e.g. the counters expired meanwhile
+    g.settle(reservation, cost=0.0)
+    assert g.status() == (0, False, 0)
+
+
+def test_parallel_reservations_never_overshoot_the_limit(store, clock):
+    g, start = guard(store, clock), threading.Barrier(20)
+    accepted = []
+
+    def reserve():
+        start.wait()
+        try:
+            accepted.append(g.reserve(0.03))
+        except BudgetExceededError:
+            pass
+
+    threads = [threading.Thread(target=reserve) for _ in range(20)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(accepted) == 3  # 3 x $0.03 fit into $0.10, a fourth would not
+    assert g.status()[0] == pytest.approx(0.09)
 
 
 def test_the_day_is_utc_whatever_the_local_time_zone(store):
@@ -352,7 +394,156 @@ def test_unreachable_database_refuses_requests(clock):
         g.check()
     with pytest.raises(UsageUnavailableError):
         g.reserve(0.01)  # fail closed: nothing is sent without a reservation
-    g.settle(0.01, cost=0.005)  # a paid reply is still returned: the failure is logged
+    reservation = Reservation(0.01, (g._key("spent"), g._key("spent", g.SERVICE)), clock.now + timedelta(hours=1))
+    g.settle(reservation, cost=0.005)  # a paid reply is still returned: the failure is logged
+
+
+class FakeDatabase:
+    """The `usage_kv` table in memory with real transactions: one at a time (like the row locks), changes visible to
+    others only after commit, discarded on rollback. Understands exactly the statements `MariaDbUsageStore` sends."""
+
+    def __init__(self, fail_on_update: int = 0):
+        self.rows: dict[str, tuple[str, datetime]] = {}
+        self.lock = threading.Lock()
+        self.commits = 0
+        self.fail_on_update = fail_on_update  # raise on the n-th UPDATE (1-based); 0: never
+        self.updates = 0
+
+    def connect(self) -> "FakeConnection":
+        return FakeConnection(self)
+
+
+class FakeConnection:
+    def __init__(self, db: FakeDatabase):
+        self.db, self.work = db, None
+
+    def ping(self, reconnect: bool = False) -> None:
+        pass
+
+    def cursor(self) -> "FakeCursor":
+        return FakeCursor(self)
+
+    def _begin(self) -> dict:
+        if self.work is None:
+            self.db.lock.acquire()
+            self.work = dict(self.db.rows)
+        return self.work
+
+    def commit(self) -> None:
+        if self.work is not None:
+            self.db.rows, self.work = self.work, None
+            self.db.commits += 1
+            self.db.lock.release()
+
+    def rollback(self) -> None:
+        if self.work is not None:
+            self.work = None
+            self.db.lock.release()
+
+    def close(self) -> None:
+        self.rollback()
+
+
+class FakeCursor:
+    def __init__(self, conn: FakeConnection):
+        self.conn, self.result = conn, []
+
+    def __enter__(self) -> "FakeCursor":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        pass
+
+    def executemany(self, sql: str, rows) -> None:
+        for row in rows:
+            self.execute(sql, row)
+
+    def execute(self, sql: str, args=()) -> None:
+        sql, rows = " ".join(sql.split()), self.conn._begin()
+        if sql.startswith("CREATE TABLE"):
+            return
+        if sql.startswith("INSERT IGNORE"):
+            rows.setdefault(args[0], ("", datetime(1970, 1, 1)))
+        elif sql.startswith("SELECT k, v, expires_at") and sql.endswith("FOR UPDATE"):
+            self.result = [(k, *rows[k]) for k in args if k in rows]
+        elif sql.startswith("SELECT k, v FROM"):
+            *keys, now = args
+            self.result = [(k, rows[k][0]) for k in keys if k in rows and rows[k][1] > now]
+        elif sql.startswith("UPDATE usage_kv SET v"):
+            self.conn.db.updates += 1
+            if self.conn.db.updates == self.conn.db.fail_on_update:
+                raise OSError("connection lost")
+            value, expires, key = args
+            rows[key] = (value, expires)
+        elif re.fullmatch(r"DELETE FROM usage_kv WHERE k = %s", sql):
+            rows.pop(args[0], None)
+        elif sql.startswith("DELETE FROM usage_kv WHERE expires_at"):
+            for key in [k for k, (_, expires) in rows.items() if expires <= args[0]]:
+                del rows[key]
+        else:
+            raise AssertionError(f"unexpected SQL: {sql}")
+
+    def fetchall(self) -> list:
+        return self.result
+
+
+def db_store(db: FakeDatabase) -> MariaDbUsageStore:
+    store = MariaDbUsageStore("db.invalid", 3306, "interview_app", "interview_app", "x")
+    store._connect = db.connect
+    return store
+
+
+def test_database_store_reserves_and_settles_both_totals_atomically(clock):
+    db = FakeDatabase()
+    g = guard(db_store(db), clock)
+    reservation = g.reserve(0.06)
+    with pytest.raises(BudgetExceededError):
+        g.reserve(0.06)  # refused as a whole: neither total changes
+    commits = db.commits
+    g.settle(reservation, cost=0.01)
+    assert db.commits == commits + 1  # both totals in one transaction
+    assert g.status() == (pytest.approx(0.01), False, pytest.approx(0.01))
+
+
+def test_database_failure_during_settlement_changes_neither_total(clock):
+    db = FakeDatabase()
+    g = guard(db_store(db), clock)
+    reservation = g.reserve(0.06)
+    db.fail_on_update, db.updates = 2, 0  # the second total's UPDATE fails
+    g.settle(reservation, cost=0.01)  # logged; the reservation stays charged (the safe side)
+    assert g.status() == (pytest.approx(0.06), False, pytest.approx(0.06))  # rolled back: no half settlement
+
+
+def test_database_store_settles_over_midnight_on_the_charged_day():
+    clock = Clock(datetime(2026, 11, 6, 23, 59, 59, tzinfo=timezone.utc))
+    db = FakeDatabase()
+    store = db_store(db)
+    g = guard(store, clock)
+    reservation = g.reserve(0.08)
+    clock.now += timedelta(seconds=2)
+    g.settle(reservation, cost=0.02)
+    assert g.status() == (0, False, 0)
+    assert [float(v) for v in store.mget(list(reservation.keys))] == [pytest.approx(0.02)] * 2
+
+
+def test_database_reservations_from_parallel_requests_never_overshoot(clock):
+    db = FakeDatabase()
+    g, start, accepted = guard(db_store(db), clock), threading.Barrier(12), []
+
+    def reserve():
+        start.wait()
+        try:
+            accepted.append(g.reserve(0.03))
+        except BudgetExceededError:
+            pass
+
+    threads = [threading.Thread(target=reserve) for _ in range(12)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(accepted) == 3
+    assert g.status()[0] == pytest.approx(0.09)
 
 
 # ---------- controller ----------

@@ -89,7 +89,7 @@ class OpenRouterConnector:
         if not self._slots.acquire(timeout=self.QUEUE_WAIT):
             raise BusyError("usage.server_busy")
         try:
-            reserved = self.usage.reserve(self.max_cost(system, user, max_tokens)) if self.usage else 0.0
+            reservation = self.usage.reserve(self.max_cost(system, user, max_tokens)) if self.usage else None
             try:
                 response = self.client.chat.completions.create(
                     model=self.model,
@@ -102,11 +102,11 @@ class OpenRouterConnector:
                     extra_body=self._extra_body(),
                 )
             except Exception as exc:
-                if self.usage:
-                    self.usage.settle(reserved, error=exc)
+                if reservation is not None:
+                    self.usage.settle(reservation, error=exc)
                 raise
-            if self.usage:
-                self.usage.settle(reserved, cost=response_cost(response))
+            if reservation is not None:
+                self.usage.settle(reservation, cost=response_cost(response))
             return response.choices[0].message.content or ""
         finally:
             self._slots.release()

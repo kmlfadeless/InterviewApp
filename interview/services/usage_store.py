@@ -45,11 +45,11 @@ class MemoryUsageStore:
         with self._lock:
             return [self._get(key) for key in keys]
 
-    def incr_by_float(self, key: str, amount: float, ttl: int) -> float:
+    def adjust(self, keys: list[str], delta: float, ttl: int) -> None:
+        """Atomically add `delta` (may be negative) to every key; a total never goes below 0."""
         with self._lock:
-            value = float(self._get(key) or 0) + amount
-            self._put(key, value, ttl)
-            return value
+            for key in keys:
+                self._put(key, max(float(self._get(key) or 0) + delta, 0.0), ttl)
 
     def add_within(self, limits: list[tuple[str, float]], amount: float, ttl: int) -> Optional[str]:
         """Atomically add `amount` to every key if each stays within its limit; else change nothing and return the
@@ -216,11 +216,10 @@ class MariaDbUsageStore:
             values = dict(cursor.fetchall())
         return [values.get(key) for key in keys]
 
-    def incr_by_float(self, key: str, amount: float, ttl: int) -> float:
-        with self._locked([key]) as (cursor, values):
-            value = float(values[key] or 0) + amount
-            self._write(cursor, key, repr(value), ttl)
-        return value
+    def adjust(self, keys: list[str], delta: float, ttl: int) -> None:
+        with self._locked(keys) as (cursor, values):
+            for key in keys:
+                self._write(cursor, key, repr(max(float(values[key] or 0) + delta, 0.0)), ttl)
 
     def add_within(self, limits: list[tuple[str, float]], amount: float, ttl: int) -> Optional[str]:
         with self._locked([key for key, _ in limits]) as (cursor, values):
