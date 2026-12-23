@@ -1,7 +1,7 @@
 # InterviewApp for the self-hosted deployment (interview.lozhkin.dev): built by GitHub Actions, pushed to GHCR and
 # run by the infrastructure repository's `interview_app` role (Docker Compose, loopback only, behind nginx).
 FROM python:3.15-slim AS build
-COPY --from=ghcr.io/astral-sh/uv:0.13.14 /uv /bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /app
 COPY pyproject.toml uv.lock LICENSE ./
