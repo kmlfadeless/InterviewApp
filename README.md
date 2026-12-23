@@ -242,8 +242,12 @@ are proposed for `.python-version` or the devcontainer.
 
 ## License
 
-A license for the project's own code has not been chosen yet; until a `LICENSE` file is added, no rights beyond
-those granted by the hosting platform's terms are given. Bundled third-party material keeps its own terms: the
-DejaVu fonts in `interview/assets/fonts` are distributed under the license in
-[`LICENSE-DejaVu.txt`](interview/assets/fonts/LICENSE-DejaVu.txt). The demo CV is fictional and was made for this
-project.
+Copyright (c) 2026 Kostiantyn Lozhkin. All rights reserved. This is proprietary, source-available code, not open
+source: see [`LICENSE`](LICENSE). The source code is available for portfolio review and professional evaluation
+only; any reuse, modification, redistribution, deployment, or commercial or non-commercial use requires prior written
+permission (contact: kostiantyn@lozhkin.dev). Statutory exceptions and the rights the GitHub Terms of Service give
+GitHub users are not affected.
+
+Bundled third-party material keeps its own terms: the DejaVu fonts in `interview/assets/fonts` are distributed under
+the license in [`LICENSE-DejaVu.txt`](interview/assets/fonts/LICENSE-DejaVu.txt), and the Python dependencies in
+`uv.lock` under their own licenses. The demo CV is fictional and was made for this project.

@@ -146,6 +146,12 @@ dict-like store).
 - Commit only original work and redistributable third-party material with its notice (DejaVu license). Never add
   course or assignment texts, screenshots, externally hosted course assets or other proprietary material; the
   repository must be understandable without any external learning platform.
+- The project's own material is proprietary (`LICENSE`: Copyright (c) 2026 Kostiantyn Lozhkin, all rights reserved;
+  portfolio review and professional evaluation only). Never add an open-source license, SPDX identifier, license badge
+  or wording that grants reuse rights, and keep `pyproject.toml` (`license = "LicenseRef-Proprietary"`, `license-
+  files`, `Private :: Do Not Upload`) and the README's License section consistent with it. Keep third-party notices
+  (DejaVu) and statutory and GitHub Terms of Service rights intact. Changes to the license terms are the owner's
+  decision.
 - Publishing, remote history rewrites, force-pushes and deployments need explicit owner approval. A push to this
   branch redeploys Community Cloud.
 - Renovate reads its configuration from `main`; this branch's `renovate.json` is merged in for it and blocks Python

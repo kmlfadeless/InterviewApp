@@ -2,6 +2,9 @@
 name = "interviewproject"
 version = "0.1.0"
 requires-python = ">=3.9"
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE", "interview/assets/fonts/LICENSE-DejaVu.txt"]
+classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     "fpdf2>=2.8.4",
     "httpx>=0.28.1",
