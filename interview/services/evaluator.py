@@ -1,8 +1,12 @@
 import random
-from concurrent.futures import ThreadPoolExecutor
+import time
+from collections import deque
+from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
+from interview.errors import BudgetExceededError, EvaluationRefusedError, ServiceBudgetExceededError, UsageLimitError
 from interview.i18n import translate
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.evaluation import Evaluation, InterviewResult, Mistake
@@ -28,12 +32,21 @@ class AnswerEvaluator:
     The answer "test" (any case) is a developer shortcut: it gets a random score without an LLM call.
     An answer that still can't be evaluated (API error, unusable reply) gets `score=None` and is left
     out of the totals.
+
+    Budget-aware concurrency (`evaluate_all`): every request reserves its estimated maximum cost before it is sent, so parallel
+    evaluations can be refused only because the others' reservations are still in flight, though their actual cost
+    will be far lower. Such a refused request was never sent; it waits until another evaluation has settled and is
+    then tried again, and the number of parallel requests drops to what the budget allows. Only when nothing is left
+    to wait for (no other request running or settled since) is the refusal final: `EvaluationRefusedError` carries
+    the limit's message and every evaluation made so far.
     """
 
     INSTRUCTIONS_FILE = PROMPTS_DIR / "answer_evaluator_system.md"
     TEST_ANSWER = "test"
     ATTEMPTS = 2  # one retry for a failed call or an unusable reply
     MAX_WORKERS = 4  # parallel requests of one visitor (the connector also limits the whole process)
+    MAX_DEFERRALS = 8  # times one answer waits for others to settle before its refusal is final
+    MAX_WAIT = 180.0  # seconds after which refused answers no longer wait for others (in-flight requests still finish)
     MAX_TOKENS = 1_500
     MAX_EXPLANATION_LENGTH = 1500
     MAX_EXPECTED_LENGTH = 2500
@@ -45,10 +58,12 @@ class AnswerEvaluator:
         connector: OpenRouterConnector | None = None,
         instructions_file: Path = INSTRUCTIONS_FILE,
         rng: random.Random | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ):
         self.connector = connector or OpenRouterConnector()
         self.instructions_file = instructions_file
         self.rng = rng or random.Random()
+        self.clock = clock
 
     # ---------- public ----------
 
@@ -60,6 +75,23 @@ class AnswerEvaluator:
         profile: CandidateProfile | None = None,
         answer_length: AnswerLength = AnswerLength.STANDARD,
     ) -> Evaluation:
+        """One answer. A spending-limit refusal is raised (`UsageLimitError`), not reported as a failed evaluation."""
+        try:
+            return self._evaluate(question, position, language, profile, answer_length, self.ATTEMPTS)
+        except _Refused as refused:
+            raise refused.cause from None
+
+    def _evaluate(
+        self,
+        question: QuestionAbstract,
+        position: Position,
+        language: Language,
+        profile: CandidateProfile | None,
+        answer_length: AnswerLength,
+        attempts: int,
+    ) -> Evaluation:
+        """`evaluate` with `attempts` requests at most. A request the spending limit refuses (before sending it)
+        raises `_Refused` with the attempts left, that one included, so a later retry never adds an attempt."""
         language = Language(language)
         if isinstance(question, QuestionChoice):
             return self.evaluate_choice(question, language)
@@ -71,11 +103,13 @@ class AnswerEvaluator:
 
         system = render_prompt(self.instructions_file.read_text(encoding="utf-8"), language)
         user = self.user_prompt(question, position, profile, answer_length)
-        for _ in range(self.ATTEMPTS):
+        for attempt in range(attempts):
             try:
                 evaluation = self._parse(
                     question, self.connector.complete(system, user, temperature=0, max_tokens=self.MAX_TOKENS)
                 )
+            except (BudgetExceededError, ServiceBudgetExceededError) as exc:  # not sent: nothing reserved or charged
+                raise _Refused(exc, attempts - attempt) from exc
             except Exception:  # noqa: BLE001 — API/network problems on OpenRouter's side
                 evaluation = None
             if evaluation:
@@ -90,13 +124,61 @@ class AnswerEvaluator:
         profile: CandidateProfile | None = None,
         answer_length: AnswerLength = AnswerLength.STANDARD,
     ) -> InterviewResult:
-        if not questions:
+        """Every answer, in parallel within the budget (see the class docstring). Each answer is sent at most
+        `ATTEMPTS` times: a refused request was never sent, so trying it again later is no duplicate. Raises
+        `EvaluationRefusedError` (with all evaluations made) when the limit leaves answers unevaluated."""
+        count = len(questions)
+        if not count:
             return InterviewResult([])
-        with ThreadPoolExecutor(max_workers=min(self.MAX_WORKERS, len(questions))) as pool:
-            evaluations = list(
-                pool.map(lambda q: self.evaluate(q, position, language, profile, answer_length), questions)
-            )
-        return InterviewResult(evaluations)
+        results: list[Evaluation | None] = [None] * count
+        attempts = [self.ATTEMPTS] * count
+        deferrals = [0] * count
+        pending = deque(range(count))
+        waiting: set[int] = set()  # answers refused once and queued again until another evaluation settles
+        running: dict[Future, tuple[int, int]] = {}  # request -> (answer, settlements seen when it was started)
+        settled = 0  # evaluations finished so far (their reservations are settled)
+        parallel = min(self.MAX_WORKERS, count)
+        refusal: UsageLimitError | None = None
+        deadline = self.clock() + self.MAX_WAIT
+        with ThreadPoolExecutor(max_workers=parallel) as pool:
+            while pending or running:
+                while pending and len(running) < parallel and refusal is None:
+                    i = pending.popleft()
+                    future = pool.submit(
+                        self._evaluate, questions[i], position, language, profile, answer_length, attempts[i]
+                    )
+                    running[future] = (i, settled)
+                if not running:
+                    break  # a final refusal: the answers still queued stay unevaluated
+                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                # Finished evaluations first: their settlement is what a refused one may be waiting for.
+                for future in sorted(done, key=lambda f: isinstance(f.exception(), _Refused)):
+                    i, settled_before = running.pop(future)
+                    error = future.exception()
+                    if not isinstance(error, _Refused):
+                        results[i] = future.result()
+                        settled += 1
+                        waiting.discard(i)
+                        if not waiting:  # no answer is waiting for budget: allow one more in parallel again
+                            parallel = min(parallel + 1, self.MAX_WORKERS)
+                        continue
+                    attempts[i] = error.attempts
+                    can_wait = bool(running) or settled > settled_before  # budget is, or has just been, released
+                    if can_wait and refusal is None and deferrals[i] < self.MAX_DEFERRALS and self.clock() < deadline:
+                        deferrals[i] += 1
+                        waiting.add(i)
+                        pending.appendleft(i)
+                        parallel = max(len(running), 1)  # no more in parallel than the budget carries right now
+                    elif refusal is None:
+                        refusal = error.cause
+        evaluations = [
+            evaluation or Evaluation(question, None, translate(language, "evaluation.refused"))
+            for question, evaluation in zip(questions, results, strict=True)
+        ]
+        result = InterviewResult(evaluations)
+        if refusal is not None:
+            raise EvaluationRefusedError(refusal, result)
+        return result
 
     @staticmethod
     def evaluate_choice(question: QuestionChoice, language: Language = Language.default()) -> Evaluation:
@@ -174,6 +256,16 @@ class AnswerEvaluator:
             if len(mistakes) == self.MAX_MISTAKES:
                 break
         return mistakes
+
+
+class _Refused(Exception):
+    """An evaluation's request was refused by a spending limit before it was sent. `attempts`: what the evaluation
+    has left, the refused one included."""
+
+    def __init__(self, cause: UsageLimitError, attempts: int):
+        super().__init__(str(cause))
+        self.cause = cause
+        self.attempts = attempts
 
 
 _KINDS = {

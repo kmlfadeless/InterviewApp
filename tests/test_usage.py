@@ -1,5 +1,6 @@
 """Daily spending limits: reservations, UTC reset, access code, operation lock, the stores and the wiring."""
 
+import json
 import re
 import threading
 from datetime import UTC, datetime, timedelta, timezone
@@ -13,12 +14,15 @@ from interview.controllers import InterviewController, Stage
 from interview.errors import (
     BudgetExceededError,
     BusyError,
+    EvaluationRefusedError,
     ServiceBudgetExceededError,
+    UsageLimitError,
     UsageUnavailableError,
 )
 from interview.i18n import Message
-from interview.models import AnswerLength, Evaluation, InterviewResult
-from interview.services import OpenRouterConnector
+from interview.models import AnswerLength, Evaluation, InterviewResult, Language, Position, QuestionText
+from interview.services import AnswerEvaluator, OpenRouterConnector
+from interview.services.evaluator import _Refused
 from interview.services.openrouter import response_cost
 from interview.services.usage_guard import AccessCodeResult, Reservation, UsageGuard, UsageLimits
 from interview.services.usage_store import MariaDbUsageStore, MemoryUsageStore
@@ -663,3 +667,165 @@ def test_busy_evaluation_keeps_the_answers_for_a_retry(controller):
     controller.evaluate_answers()
     assert len(controller.state.result.evaluated) == 3
     assert controller.state.usage_notice is None  # a step that worked clears the old notice
+
+
+# ---------- budget-aware parallel evaluation ----------
+
+EVAL_REPLY = json.dumps({"score": 7, "explanation": "Good."})
+
+
+class BudgetConnector:
+    """Reserves each request's maximum cost on a real guard and settles it to `cost`, as `OpenRouterConnector` does.
+    With `hold`, admitted requests stay in flight until `release_after` requests have been refused."""
+
+    def __init__(self, guard, reserve=0.04, cost=0.001, hold=False, release_after=0):
+        self.usage, self.reserve, self.cost = guard, reserve, cost
+        self.hold = threading.Event()
+        if not hold:
+            self.hold.set()
+        self.release_after = release_after
+        self.lock = threading.Lock()
+        self.sent: list[str] = []  # the requests actually sent (user prompts)
+        self.refusals = self.in_flight = self.peak = 0
+
+    def complete(self, system, user, temperature=1.0, max_tokens=None):
+        try:
+            reservation = self.usage.reserve(self.reserve)
+        except UsageLimitError:
+            with self.lock:
+                self.refusals += 1
+                if self.refusals >= self.release_after:
+                    self.hold.set()
+            raise
+        with self.lock:
+            self.sent.append(user)
+            self.in_flight += 1
+            self.peak = max(self.peak, self.in_flight)
+        try:
+            assert self.hold.wait(5), "a held request was never released"
+            return EVAL_REPLY
+        finally:
+            with self.lock:
+                self.in_flight -= 1
+            self.usage.settle(reservation, cost=self.cost)
+
+
+def _answers(count: int) -> list:
+    questions = []
+    for n in range(count):
+        question = QuestionText(f"Question {n}?")
+        question.set_answer(f"Answer number {n}")
+        questions.append(question)
+    return questions
+
+
+def test_evaluations_refused_by_in_flight_reservations_wait_and_are_all_evaluated(store, clock):
+    g = guard(store, clock)  # $0.10: two $0.04 reservations fit at a time, though each costs only $0.001
+    first_wave_refused = AnswerEvaluator.MAX_WORKERS - 2  # refused while the first 2 are in flight
+    connector = BudgetConnector(g, hold=True, release_after=first_wave_refused)
+    result = AnswerEvaluator(connector=connector).evaluate_all(_answers(6), Position("Dev"))
+    assert [e.score for e in result.evaluations] == [7] * 6
+    assert sorted(connector.sent) == sorted(set(connector.sent)) and len(connector.sent) == 6  # each sent once
+    assert connector.peak <= 2  # never more in flight than the budget carries
+    assert g.status()[0] == pytest.approx(6 * 0.001)  # every reservation settled to the actual cost
+
+
+def test_a_final_refusal_keeps_the_evaluations_made_and_names_the_limit(store, clock):
+    g = guard(store, clock)
+    connector = BudgetConnector(g, reserve=0.04, cost=0.04)  # actual cost = reservation: only two fit today
+    questions = _answers(4)
+    with pytest.raises(EvaluationRefusedError) as info:
+        AnswerEvaluator(connector=connector).evaluate_all(questions, Position("Dev"))
+    evaluations = info.value.result.evaluations
+    assert [e.question for e in evaluations] == questions  # in order, one per answer
+    assert sorted(e.score is not None for e in evaluations) == [False, False, True, True]
+    refused = [e for e in evaluations if e.score is None]
+    assert all("spending limit" in e.comment for e in refused)
+    assert len(connector.sent) == 2  # refused requests were never sent
+    assert info.value.message.key == "usage.limit_reached" and info.value.offer_access_code
+
+
+def test_nothing_in_flight_means_no_waiting(store, clock):
+    g = guard(store, clock)
+    g._add(0.08)  # less than one reservation left
+    connector = BudgetConnector(g)
+    evaluator = AnswerEvaluator(connector=connector)
+    with pytest.raises(EvaluationRefusedError) as info:
+        evaluator.evaluate_all(_answers(5), Position("Dev"))
+    assert info.value.result.evaluated == [] and connector.sent == []
+    assert connector.refusals <= 5 * (evaluator.MAX_DEFERRALS + 1)  # bounded: no endless retrying
+
+
+def test_refused_answers_stop_waiting_after_the_deadline(store, clock):
+    g = guard(store, clock)
+    connector = BudgetConnector(g, hold=True, release_after=AnswerEvaluator.MAX_WORKERS - 2)  # 2 in flight
+    evaluator = AnswerEvaluator(connector=connector, clock=lambda: 0.0)
+    evaluator.MAX_WAIT = 0  # the deadline has passed at once: the first refusal is final
+    with pytest.raises(EvaluationRefusedError) as info:
+        evaluator.evaluate_all(_answers(6), Position("Dev"))
+    assert len(info.value.result.evaluated) == len(connector.sent) == 2  # the requests in flight still finished
+
+
+def test_waiting_never_adds_an_attempt():
+    class Scripted:
+        def __init__(self, *outcomes):
+            self.outcomes, self.calls = list(outcomes), 0
+
+        def complete(self, system, user, temperature=1.0, max_tokens=None):
+            self.calls += 1
+            outcome = self.outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+    limit = BudgetExceededError("usage.limit_reached", offer_access_code=True, limit="0.10")
+    question = _answers(1)[0]
+    evaluator = AnswerEvaluator(connector=Scripted(RuntimeError("timeout"), limit))
+    with pytest.raises(_Refused) as info:  # the first attempt was sent and failed, the second refused unsent
+        evaluator._evaluate(question, Position("Dev"), Language.ENGLISH, None, AnswerLength.STANDARD, 2)
+    assert info.value.attempts == 1
+    evaluator.connector = Scripted(RuntimeError("timeout again"), EVAL_REPLY)
+    evaluation = evaluator._evaluate(question, Position("Dev"), Language.ENGLISH, None, AnswerLength.STANDARD, 1)
+    assert evaluation.score is None and evaluator.connector.calls == 1  # resumed with the one attempt left
+    evaluator.connector = Scripted(limit)
+    with pytest.raises(BudgetExceededError):  # a single evaluation reports the limit instead of "failed"
+        evaluator.evaluate(question, Position("Dev"))
+
+
+class RefusingEvaluator:
+    """Evaluates the first and last answers; the limit refuses the others (`EvaluationRefusedError`)."""
+
+    def __init__(self):
+        self.asked = []
+        self.refuse = True
+
+    def evaluate_all(self, questions, position, language, profile=None, answer_length=None):
+        self.asked.append([q.text for q in questions])
+        if not self.refuse:
+            return InterviewResult([Evaluation(q, 8, "c") for q in questions])
+        last = len(questions) - 1
+        result = InterviewResult(
+            [Evaluation(q, 8 if i in (0, last) else None, "refused") for i, q in enumerate(questions)]
+        )
+        raise EvaluationRefusedError(BudgetExceededError("usage.limit_reached", True, limit="0.10"), result)
+
+
+def test_controller_keeps_evaluations_made_before_a_final_refusal(controller):
+    evaluator = RefusingEvaluator()
+    controller.evaluator = evaluator
+    controller.start("Dev")
+    controller.load_questions()
+    while controller.state.stage == Stage.QUESTION:
+        controller.go_next("An answer")
+    controller.evaluate_answers()
+    state = controller.state
+    assert [e.score for e in state.result.evaluations] == [8, None, 8]
+    assert state.usage_notice.key == "usage.limit_reached" and state.offer_access_code
+    assert not state.summary_pending
+
+    controller.submit_access_code("Open Sesame")
+    evaluator.refuse = False
+    controller.retry_evaluation()
+    controller.evaluate_answers()
+    assert evaluator.asked[-1] == ["Question 2?"]  # only the refused answer is sent again
+    assert [e.score for e in state.result.evaluations] == [8, 8, 8]

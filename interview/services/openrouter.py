@@ -30,10 +30,11 @@ class OpenRouterConnector:
     """Thin wrapper around OpenRouter's OpenAI-compatible chat completions API.
 
     Bounded on every side: at most `max_tokens` per reply, a request timeout, no hidden SDK retries (the services
-    retry once themselves), at most `MAX_CONCURRENT` requests per process, and each request reserves its worst-case
-    cost against the visitor's and the app-wide daily limit first (`UsageGuard.reserve`). Routing is restricted to
+    retry once themselves), at most `MAX_CONCURRENT` requests per process, and each request reserves its estimated
+    maximum cost against the visitor's and the app-wide daily limit first (`UsageGuard.reserve`). Routing is restricted to
     zero-data-retention endpoints that don't collect data (`OPENROUTER_ZDR`, default on), without reasoning, and never
-    above the model's list price (`provider.max_price`), which makes the reservation a true upper bound.
+    above the model's list price (`provider.max_price`). The output part of the reservation is then a true maximum;
+    the prompt part is an estimate, not a guaranteed maximum (the provider's tokenizer decides).
     """
 
     BASE_URL = "https://openrouter.ai/api/v1"
@@ -69,8 +70,10 @@ class OpenRouterConnector:
             return self.FALLBACK_PRICE
 
     def max_cost(self, system: str, user: str, max_tokens: int) -> float:
-        """Upper bound of a request's cost: a generous prompt estimate (2 characters per token, also for Cyrillic)
-        plus the full `max_tokens` at the maximum price."""
+        """What a request is reserved: a generous prompt estimate (2 characters per token, also for Cyrillic, plus
+        100) and the full `max_tokens`, both at the maximum price. The output part is a true maximum; the prompt part
+        is only an estimate (the provider's tokenizer decides), so a request may cost more: `settle` then charges
+        the difference."""
         prompt_price, completion_price = self.price()
         prompt_tokens = (len(system) + len(user)) // 2 + 100
         return (prompt_tokens * prompt_price + max_tokens * completion_price) / 1_000_000

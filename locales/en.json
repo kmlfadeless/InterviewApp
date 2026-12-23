@@ -116,6 +116,7 @@
   "results.pdf_file_name": "interview-results.pdf",
   "evaluation.test_comment": "Test answer: the score was chosen at random, the answer was not evaluated.",
   "evaluation.failed": "This answer could not be evaluated right now (the AI service didn't respond properly). It is not counted in the overall score.",
+  "evaluation.refused": "This answer was not evaluated: the spending limit was reached before it could be sent. It is not counted in the overall score.",
   "evaluation.choice_correct": "Correct.",
   "evaluation.choice_partial": "Partly correct.",
   "evaluation.choice_wrong": "Not correct.",

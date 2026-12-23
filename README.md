@@ -60,12 +60,21 @@ scored locally. More detail for contributors: [CLAUDE.md](CLAUDE.md).
 A public demo with a paid API needs hard limits. Every request:
 
 - takes one of a fixed number of slots per container (`LLM_MAX_CONCURRENT_REQUESTS`), has a timeout and no hidden retries;
-- has a `max_tokens` cap per step and a `provider.max_price` cap at the model's list price, so its worst-case cost is known;
-- **reserves** that worst-case cost atomically against two daily budgets before it is sent, and is settled to the
+- has a `max_tokens` cap per step and a `provider.max_price` cap at the model's list price, so its output cost has a
+  hard maximum; its prompt is estimated generously (2 characters per token), which is an estimate, not a guaranteed
+  maximum (a request that costs more than reserved is charged the difference afterwards);
+- **reserves** that estimated maximum atomically against two daily budgets before it is sent, and is settled to the
   actual `usage.cost` afterwards, in one transaction for both budgets and always on the UTC day the reservation was
   charged to (a request running over midnight doesn't hand out budget on the new day):
   - per visitor: $0.10/day, or $1.00/day after entering the access code;
   - the whole app: $1.00/day, which no access code can lift.
+
+Answers are evaluated in parallel (up to 4), and their reservations can block each other although the actual cost is
+far lower. An evaluation refused only because others are still in flight is not counted as failed: it was never sent,
+so it waits until another evaluation has settled and is then tried again, with fewer in parallel. Only when nothing is
+left to wait for (or after 3 minutes) is the refusal final; the answers evaluated so far are kept, the others are
+marked "not evaluated: spending limit" and can be sent again after an access code. No answer is sent more often than
+its normal one retry.
 
 The counters live in MariaDB (transactions with `SELECT … FOR UPDATE`, survive restarts). Visitors are stored only as
 a daily-rotating salted HMAC of their IP; counters expire after two days. When a budget is used up the app says so and,
