@@ -390,6 +390,7 @@ def _upload_cv(at, llm):
     """AppTest can't drive `st.file_uploader`: do what its on_change callback does, then let the app analyse."""
     llm.side_effect = _cv_reply
     at.session_state.app_state.cv_name = "cv.pdf"
+    at.session_state.app_state.cv_consent = True
     at.session_state.app_state.cv_data = make_pdf("Jane Doe Python developer since 2016")
     at.session_state.app_state.cv_pending = True
     at.run()
@@ -489,6 +490,7 @@ def test_chosen_model_is_used_by_every_llm_step(model):
         assert _state(at).detected_title == "Backend Developer"
 
         state = _state(at)  # what the CV uploader's callback does (AppTest can't drive st.file_uploader)
+        state.cv_consent = True
         state.cv_name, state.cv_data, state.cv_pending = "cv.pdf", make_pdf("Jane Doe Python developer"), True
         at.run()  # CV analysis, then the CV match against the detected position
         if _state(at).cv_match is None:

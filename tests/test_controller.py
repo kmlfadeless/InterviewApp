@@ -229,6 +229,7 @@ def test_answering_last_question_goes_to_evaluation(controller, evaluator):
 
 def test_evaluation_gets_app_language_position_and_profile(controller, evaluator):
     controller.set_language(Language.GERMAN)
+    controller.set_cv_consent(True)
     controller.submit_cv("cv.pdf", b"%PDF")
     controller.analyze_cv()
     _start_interview(controller)
@@ -280,6 +281,7 @@ def test_summary_is_written_after_the_evaluation(controller, summarizer):
 
 
 def test_summary_gets_the_cv_profile(controller, summarizer):
+    controller.set_cv_consent(True)
     controller.submit_cv("cv.pdf", b"%PDF")
     controller.analyze_cv()
     _answer_all(controller)
@@ -529,12 +531,14 @@ def test_language_change_keeps_manual_title(controller):
 
 
 def _upload_cv(controller, data=b"%PDF-cv"):
+    controller.set_cv_consent(True)
     controller.submit_cv("cv.pdf", data)
     assert controller.state.cv_pending is True
     controller.analyze_cv()
 
 
 def test_submit_cv_marks_analysis_pending(controller):
+    controller.set_cv_consent(True)
     controller.submit_cv("cv.pdf", b"%PDF-cv")
     state = controller.state
     assert (state.cv_name, state.cv_data, state.cv_pending) == ("cv.pdf", b"%PDF-cv", True)
@@ -601,6 +605,7 @@ def test_restart_drops_cv(controller):
 
 
 def _with_cv(controller):
+    controller.set_cv_consent(True)
     controller.submit_cv("cv.pdf", b"%PDF")
     controller.analyze_cv()
 
@@ -689,6 +694,7 @@ def test_replacing_cv_invalidates_match_even_with_same_filename(controller, cv_m
     controller.match_cv("Dev")
     old_profile = controller.state.candidate_profile
 
+    controller.set_cv_consent(True)
     controller.submit_cv("cv.pdf", b"replacement PDF")
 
     assert controller.current_cv_match("Dev") is None
@@ -711,3 +717,39 @@ def test_result_pdf_only_on_the_results_page(generator, evaluator):
     controller.state.result = InterviewResult([Evaluation(QuestionText("Question?"), 8, "Good.")])
     controller.state.stage = Stage.RESULTS
     assert controller.result_pdf().startswith(b"%PDF")
+
+
+# ---------- CV consent ----------
+
+
+def test_a_real_cv_is_refused_without_consent(controller, cv_analyzer):
+    controller.submit_cv("cv.pdf", b"%PDF-cv")
+    assert controller.state.cv_data is None and not controller.state.cv_pending
+    controller.state.cv_name, controller.state.cv_data, controller.state.cv_pending = "cv.pdf", b"%PDF-cv", True
+    controller.analyze_cv()  # e.g. state left over from before the consent was withdrawn: still not sent
+    assert cv_analyzer.calls == []
+    assert controller.state.cv_data is None and controller.state.candidate_profile is None
+
+
+def test_the_demo_cv_needs_no_consent(controller, cv_analyzer):
+    controller.use_demo_cv()
+    controller.analyze_cv()
+    assert controller.state.cv_demo and controller.state.candidate_profile is not None
+    assert len(cv_analyzer.calls) == 1
+
+
+def test_withdrawing_consent_drops_the_cv_profile_and_match(controller):
+    _with_cv(controller)
+    controller.match_cv("Backend Developer")
+    assert controller.current_cv_match("Backend Developer") is not None
+    controller.set_cv_consent(False)
+    state = controller.state
+    assert (state.cv_name, state.cv_data, state.candidate_profile, state.cv_match) == ("", None, None, None)
+    assert not controller.needs_cv_match("Backend Developer")
+
+
+def test_withdrawing_consent_keeps_the_demo_cv(controller):
+    controller.use_demo_cv()
+    controller.analyze_cv()
+    controller.set_cv_consent(False)
+    assert controller.state.cv_demo and controller.state.candidate_profile is not None

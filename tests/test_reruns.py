@@ -5,7 +5,7 @@ import threading
 import time
 
 from interview.controllers import InterviewController, Stage
-from interview.models import AnswerLength
+from interview.models import AnswerLength, Language
 from interview.services.usage_guard import UsageGuard, UsageLimits
 from interview.services.usage_store import MemoryUsageStore
 from tests.conftest import FakeCvAnalyzer, FakeCvMatcher, FakeDetector, FakeGenerator, FakeSummarizer, make_pdf
@@ -122,6 +122,7 @@ def test_a_rerun_during_cv_matching_waits_for_the_match():
     session = {}
     run = runs(session, None, cv_matcher=matcher)
     setup = InterviewController(session, cv_analyzer=FakeCvAnalyzer())
+    setup.set_cv_consent(True)
     setup.submit_cv("cv.pdf", make_pdf("Python developer"))
     setup.analyze_cv()
     first = in_background(lambda: run().match_cv("Backend Developer"))
@@ -155,3 +156,74 @@ def test_a_rerun_during_the_summary_waits_for_it():
     first.join(5)
     assert time.monotonic() - started >= 0.15
     assert len(summarizer.calls) == 1 and not second.state.summary_pending
+
+
+# ---------- results that arrive after the CV changed ----------
+
+
+def _session_with_cv(**services):
+    session = {}
+    setup = InterviewController(session, cv_analyzer=FakeCvAnalyzer())
+    setup.set_cv_consent(True)
+    setup.submit_cv("cv.pdf", make_pdf("Python developer"))
+    return session, runs(session, None, **services)
+
+
+def test_an_analysis_finishing_after_consent_was_withdrawn_is_discarded():
+    analyzer = Slow(FakeCvAnalyzer(), "analyze")
+    session, run = _session_with_cv(cv_analyzer=analyzer)
+    first = in_background(run().analyze_cv)
+    assert analyzer.started.wait(5)
+    run().set_cv_consent(False)  # the candidate unticks the box while the CV is being analysed
+    analyzer.release.set()
+    first.join(5)
+    state = run().state
+    assert state.candidate_profile is None and state.cv_data is None and not state.cv_pending
+
+
+def test_a_match_finishing_after_consent_was_withdrawn_is_discarded():
+    matcher = Slow(FakeCvMatcher(), "match")
+    session, run = _session_with_cv(cv_matcher=matcher)
+    InterviewController(session, cv_analyzer=FakeCvAnalyzer()).analyze_cv()
+    first = in_background(lambda: run().match_cv("Backend Developer"))
+    assert matcher.started.wait(5)
+    run().set_cv_consent(False)
+    matcher.release.set()
+    first.join(5)
+    controller = run()
+    assert controller.state.cv_match is None and controller.current_cv_match("Backend Developer") is None
+    assert not controller.needs_cv_match("Backend Developer")  # no CV left to match
+
+
+def test_a_match_of_the_previous_cv_is_not_shown_for_a_new_one():
+    matcher = Slow(FakeCvMatcher(score=20), "match")
+    session, run = _session_with_cv(cv_matcher=matcher)
+    InterviewController(session, cv_analyzer=FakeCvAnalyzer()).analyze_cv()
+    first = in_background(lambda: run().match_cv("Backend Developer"))
+    assert matcher.started.wait(5)
+
+    replace = InterviewController(session, cv_analyzer=FakeCvAnalyzer())
+    replace.submit_cv("other.pdf", make_pdf("Go developer"))  # a different CV, same file name or not
+    replace.analyze_cv()
+    new_profile = replace.state.candidate_profile
+    matcher.release.set()
+    first.join(5)
+
+    controller = run()
+    assert controller.current_cv_match("Backend Developer") is None  # the old CV's score is dropped
+    assert controller.needs_cv_match("Backend Developer")
+    controller.match_cv("Backend Developer")
+    assert matcher.calls[-1][0] is new_profile  # matched again, with the new profile
+    assert controller.current_cv_match("Backend Developer") is not None
+
+
+def test_an_analysis_in_the_old_language_is_discarded_after_a_switch():
+    analyzer = Slow(FakeCvAnalyzer(), "analyze")
+    session, run = _session_with_cv(cv_analyzer=analyzer)
+    first = in_background(run().analyze_cv)
+    assert analyzer.started.wait(5)
+    run().set_language(Language.GERMAN)
+    analyzer.release.set()
+    first.join(5)
+    state = run().state
+    assert state.candidate_profile is None and state.cv_pending  # the German analysis runs next

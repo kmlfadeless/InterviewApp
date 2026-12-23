@@ -581,6 +581,7 @@ def test_refused_step_shows_the_limit_and_resumes_after_a_valid_code(controller)
 
 
 def test_busy_visitor_is_told_at_the_step(controller):
+    controller.set_cv_consent(True)
     controller.submit_cv("cv.pdf", b"%PDF")
     with controller.usage.operation():  # e.g. an operation in another tab
         controller.analyze_cv()

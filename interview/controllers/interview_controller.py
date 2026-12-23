@@ -253,8 +253,9 @@ class InterviewController:
 
     def submit_cv(self, name: str, data: Optional[bytes], demo: bool = False) -> None:
         """A CV file was uploaded (or removed: `data` None). Analysis runs in `analyze_cv()` so the view can show progress.
-        The view only offers the uploader after the candidate's consent (`set_cv_consent`); `demo` marks the bundled CV."""
-        if not data:
+        The view only offers the uploader after the candidate's consent (`set_cv_consent`); `demo` marks the bundled CV.
+        A real CV without that consent is refused here too: nothing of it is kept."""
+        if not data or not (demo or self.state.cv_consent):
             self.clear_cv()
             return
         self.state.cv_demo = demo
@@ -266,8 +267,12 @@ class InterviewController:
         self._reset_cv_match()
 
     def analyze_cv(self) -> None:
-        """Slow: reads the PDF and asks the LLM for the candidate profile, in the app language."""
+        """Slow: reads the PDF and asks the LLM for the candidate profile, in the app language. A real CV is only sent
+        with the candidate's consent."""
         state, data, language = self.state, self.state.cv_data, self.state.language
+        if not data or not (state.cv_demo or state.cv_consent):
+            self.clear_cv()
+            return
         current = lambda: state.cv_data is data and state.language == language  # noqa: E731 — not changed meanwhile
         try:
             # Stays pending until done: a rerun meanwhile joins this analysis instead of starting another one.
