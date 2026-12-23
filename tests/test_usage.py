@@ -1,6 +1,10 @@
-"""Daily spending limits: accounting, UTC reset, access code, operation lock, the Upstash store and the wiring."""
+"""Daily spending limits: accounting, UTC reset, access code, operation lock, the SQLite store and the wiring.
+
+The guard tests run against both stores: the in-memory test store and the real SQLite store (a fresh file each)."""
 
 import json
+import re
+import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -24,7 +28,7 @@ from interview.services import AnswerEvaluator, OpenRouterConnector
 from interview.services.evaluator import _Refused
 from interview.services.openrouter import response_cost
 from interview.services.usage_guard import AccessCodeResult, Reservation, UsageGuard, UsageLimits
-from interview.services.usage_store import _ADD_WITHIN, _ADJUST, MemoryUsageStore, UpstashUsageStore
+from interview.services.usage_store import MemoryUsageStore, SqliteUsageStore, default_usage_store
 from tests.conftest import FakeCvAnalyzer, FakeDetector, FakeGenerator
 
 LIMITS = UsageLimits(access_code="Open Sesame", hash_salt="pepper")
@@ -39,9 +43,9 @@ class Clock:
         return self.now
 
 
-@pytest.fixture
-def store():
-    return MemoryUsageStore()
+@pytest.fixture(params=["memory", "sqlite"])
+def store(request, tmp_path):
+    return MemoryUsageStore() if request.param == "memory" else SqliteUsageStore(tmp_path / "usage.sqlite3")
 
 
 @pytest.fixture
@@ -200,7 +204,8 @@ def test_the_day_is_utc_whatever_the_local_time_zone(store):
     assert 0 < g._ttl() <= 24 * 3600 + 3600
 
 
-def test_no_ip_or_interview_content_is_stored(store, clock):
+def test_no_ip_or_interview_content_is_stored(clock):
+    store = MemoryUsageStore()  # the SQLite file: test_the_database_holds_no_ip_and_no_content
     g = guard(store, clock, ip="203.0.113.7")
     g._add(0.01)
     g.unlock("wrong")
@@ -534,138 +539,192 @@ def test_controller_puts_the_guard_on_every_connector(store, clock):
     assert all(s.connector.usage is g for s in services)
 
 
-# ---------- Upstash store ----------
+# ---------- SQLite store ----------
 
 
-class FakeUpstash:
-    """httpx transport that runs the few Redis commands we use against a dict."""
-
-    def __init__(self, fail: bool = False):
-        self.data: dict[str, str] = {}
-        self.commands: list[list[str]] = []
-        self.fail = fail
-        self.lock = threading.Lock()  # Redis runs one command (or script) at a time
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/pipeline" and request.headers["Authorization"] == "Bearer token"
-        if self.fail:
-            return httpx.Response(500, json={"error": "down"})
-        with self.lock:
-            return httpx.Response(200, json=[{"result": self._run(cmd)} for cmd in json.loads(request.content)])
-
-    def _run(self, cmd):
-        self.commands.append(cmd)
-        name, args = cmd[0], cmd[1:]
-        if name == "MGET":
-            return [self.data.get(k) for k in args]
-        if name == "INCRBYFLOAT":
-            self.data[args[0]] = repr(float(self.data.get(args[0], 0)) + float(args[1]))
-            return self.data[args[0]]
-        if name == "INCR":
-            self.data[args[0]] = str(int(self.data.get(args[0], 0)) + 1)
-            return int(self.data[args[0]])
-        if name == "EXPIRE":
-            return 1
-        if name == "SET":
-            if "NX" in args and args[0] in self.data:
-                return None
-            self.data[args[0]] = args[1]
-            return "OK"
-        if name == "EVAL" and args[0] == _ADD_WITHIN:  # all within their limits, or nothing
-            count = int(args[1])
-            keys, (amount, _ttl, *limits) = args[2 : 2 + count], args[2 + count :]
-            for i, key in enumerate(keys):
-                if float(self.data.get(key, 0)) + float(amount) > float(limits[i]) + 1e-9:
-                    return i + 1
-            for key in keys:
-                self.data[key] = repr(float(self.data.get(key, 0)) + float(amount))
-            return 0
-        if name == "EVAL" and args[0] == _ADJUST:  # add to all, never below 0
-            count = int(args[1])
-            keys, (delta, _ttl) = args[2 : 2 + count], args[2 + count :]
-            for key in keys:
-                self.data[key] = repr(max(float(self.data.get(key, 0)) + float(delta), 0.0))
-            return 1
-        if name == "EVAL" and "string.sub" in args[0]:  # claim: set unless another owner holds it
-            key, value, owner = args[2], args[3], args[5]
-            current = self.data.get(key)
-            if current is not None and not current.startswith(owner):
-                return 0
-            self.data[key] = value
-            return 1
-        if name == "EVAL":
-            key, value = args[2], args[3]
-            if self.data.get(key) == value:
-                del self.data[key]
-                return 1
-            return 0
-        raise AssertionError(name)
+def test_the_database_and_its_schema_are_created_on_first_use(tmp_path, clock):
+    path = tmp_path / "new" / "dir" / "usage.sqlite3"
+    store = SqliteUsageStore(path)
+    assert not path.exists()  # nothing happens before the first operation
+    g = guard(store, clock)
+    g.settle(g.reserve(0.04), cost=0.01)
+    assert path.exists() and g.status()[0] == pytest.approx(0.01)
+    with sqlite3.connect(path) as conn:
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'index')")}
+    assert {"usage", "usage_expires_at"} <= tables
+    assert guard(SqliteUsageStore(path), clock).status()[0] == pytest.approx(0.01)  # a new process: same totals
 
 
-def test_upstash_store_runs_the_guard(clock):
-    upstash = FakeUpstash()
-    store = UpstashUsageStore("https://example.upstash.io/", "token", transport=httpx.MockTransport(upstash))
+def test_the_app_uses_the_configured_database(tmp_path, monkeypatch):
+    monkeypatch.setenv("USAGE_DB_PATH", str(tmp_path / "configured.sqlite3"))
+    store = default_usage_store()
+    assert isinstance(store, SqliteUsageStore) and store.path == tmp_path / "configured.sqlite3"
+
+
+def test_the_whole_guard_runs_on_sqlite(tmp_path, clock):
+    store = SqliteUsageStore(tmp_path / "usage.sqlite3")
     g = guard(store, clock)
     g.settle(g.reserve(0.06), cost=0.06)
     with pytest.raises(BudgetExceededError):
         g.reserve(0.05)  # refused as a whole: neither total changes
-    g.settle(g.reserve(0.04), cost=0.05)  # dearer than reserved: charged in full
-    with pytest.raises(BudgetExceededError):
-        g.check()
+    assert g.status() == (pytest.approx(0.06), False, pytest.approx(0.06))
+    assert g.unlock("wrong")[0] == AccessCodeResult.WRONG
     assert g.unlock("OPEN SESAME")[0] == AccessCodeResult.ACCEPTED
-    g.check()
-    with g.operation():
-        with pytest.raises(BusyError), g.operation():
-            pass
+    g.reserve(0.05)  # the elevated limit
     with g.operation("session-a"):
         with g.operation("session-a"):  # a newer run of the same session takes over
             with pytest.raises(BusyError), g.operation("session-b"):
                 pass
-    assert not any(k.startswith("usage:lock:") for k in upstash.data)
-    evals = [cmd for cmd in upstash.commands if cmd[0] == "EVAL" and cmd[1] in (_ADD_WITHIN, _ADJUST)]
-    assert evals and all(cmd[2] == "2" and cmd[3:5] == [g._key("spent"), g._key("spent", g.SERVICE)] for cmd in evals)
+    with sqlite3.connect(store.path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM usage WHERE key LIKE 'usage:lock:%'").fetchone()[0] == 0
 
 
-def test_upstash_reserves_and_settles_in_one_script_each(clock):
-    upstash = FakeUpstash()
-    store = UpstashUsageStore("https://example.upstash.io", "token", transport=httpx.MockTransport(upstash))
+def test_access_code_attempts_are_limited_on_sqlite(tmp_path, clock):
+    g = guard(SqliteUsageStore(tmp_path / "usage.sqlite3"), clock)
+    results = [g.unlock("nope")[0] for _ in range(LIMITS.max_code_attempts)]
+    assert results[-1] == AccessCodeResult.LOCKED and results[:-1] == [AccessCodeResult.WRONG] * (len(results) - 1)
+    assert g.unlock("Open Sesame") == (AccessCodeResult.LOCKED, 0)  # even the right code, for the rest of the day
+
+
+def _threads(count, target):
+    start = threading.Barrier(count)
+
+    def run():
+        start.wait()
+        target()
+
+    threads = [threading.Thread(target=run) for _ in range(count)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+
+def test_parallel_reservations_on_one_file_never_overshoot(tmp_path, clock):
+    """Each thread its own store object, as separate processes would have: only the file is shared."""
+    path, accepted, errors = tmp_path / "usage.sqlite3", [], []
+
+    def reserve():
+        g = guard(SqliteUsageStore(path), clock)
+        try:
+            accepted.append(g.reserve(0.03))
+        except BudgetExceededError:
+            pass
+        except Exception as exc:  # noqa: BLE001 — reported below
+            errors.append(exc)
+
+    _threads(16, reserve)
+    assert errors == [] and len(accepted) == 3  # 3 x $0.03 fit into $0.10
+    assert guard(SqliteUsageStore(path), clock).status()[0] == pytest.approx(0.09)
+
+
+def test_parallel_settlements_and_access_codes_are_not_lost(tmp_path, clock):
+    store = SqliteUsageStore(tmp_path / "usage.sqlite3")
+    g = guard(store, clock, limits=UsageLimits(daily=10.0, service=10.0, access_code="x", hash_salt="pepper"))
+    reservations = [g.reserve(0.10) for _ in range(20)]
+    pending = list(reservations)
+    lock = threading.Lock()
+
+    def settle():
+        with lock:
+            reservation = pending.pop()
+        g.settle(reservation, cost=0.01)
+
+    _threads(20, settle)
+    assert g.status()[0] == pytest.approx(0.20)  # every settlement counted, none overwritten
+    _threads(8, lambda: g.unlock("wrong"))
+    assert int(store.mget([g._key("failed_codes")])[0]) == 8
+
+
+def test_a_failing_write_rolls_back_the_whole_reservation(tmp_path, clock):
+    store = SqliteUsageStore(tmp_path / "usage.sqlite3")
     g = guard(store, clock)
-    reservation = g.reserve(0.06)
-    g.settle(reservation, cost=0.01)
-    assert [cmd[1] for cmd in upstash.commands if cmd[0] == "EVAL"] == [_ADD_WITHIN, _ADJUST]
-    assert not any(cmd[0] == "INCRBYFLOAT" for cmd in upstash.commands)  # no separate, non-atomic updates
-    assert g.status() == (pytest.approx(0.01), False, pytest.approx(0.01))
+    g.settle(g.reserve(0.02), cost=0.02)  # both totals at $0.02
+    visitor_key, service_key = g._key("spent"), g._key("spent", g.SERVICE)
+    with sqlite3.connect(store.path) as conn:  # make the second of the two writes fail inside the transaction
+        conn.execute(
+            "CREATE TRIGGER fail_service BEFORE UPDATE ON usage WHEN NEW.key = ? "
+            "BEGIN SELECT RAISE(ABORT, 'disk full'); END".replace("?", "'" + service_key + "'")
+        )
+    with pytest.raises(UsageUnavailableError):
+        g.reserve(0.03)
+    with pytest.raises(UsageUnavailableError):
+        store.adjust([visitor_key, service_key], 0.5, 60)
+    assert [float(v) for v in store.mget([visitor_key, service_key])] == [0.02, 0.02]  # the first write was undone
 
 
-def test_upstash_settles_over_midnight_on_the_charged_day():
-    clock = Clock(datetime(2026, 11, 6, 23, 59, 59, tzinfo=timezone.utc))
-    upstash = FakeUpstash()
-    store = UpstashUsageStore("https://example.upstash.io", "token", transport=httpx.MockTransport(upstash))
+def test_a_busy_database_refuses_instead_of_waiting_forever(tmp_path, clock):
+    store = SqliteUsageStore(tmp_path / "usage.sqlite3")
+    store.TIMEOUT = 0.2
     g = guard(store, clock)
-    reservation = g.reserve(0.08)
-    clock.now += timedelta(seconds=2)
-    g.settle(reservation, cost=0.02)
-    assert g.status() == (0, False, 0)
-    assert [float(v) for v in store.mget(list(reservation.keys))] == [pytest.approx(0.02)] * 2
+    g.status()  # creates the database
+    blocker = sqlite3.connect(store.path, isolation_level=None)
+    blocker.execute("BEGIN IMMEDIATE")  # another writer holds the database
+    try:
+        with pytest.raises(UsageUnavailableError):
+            g.reserve(0.01)
+    finally:
+        blocker.execute("ROLLBACK")
+        blocker.close()
+    g.reserve(0.01)  # free again
 
 
-def test_upstash_reservations_from_parallel_requests_never_overshoot(clock):
-    upstash = FakeUpstash()
-    store = UpstashUsageStore("https://example.upstash.io", "token", transport=httpx.MockTransport(upstash))
-    g = guard(store, clock)
-    assert len(_reserve_in_parallel(g, 12, 0.03)) == 3
-    assert g.status()[0] == pytest.approx(0.09)
-
-
-def test_upstash_failure_refuses_requests(clock):
-    store = UpstashUsageStore("https://example.upstash.io", "token", transport=httpx.MockTransport(FakeUpstash(True)))
-    g = guard(store, clock)
+def test_an_unusable_database_fails_closed(tmp_path, clock):
+    blocked = tmp_path / "a-file"
+    blocked.write_text("not a directory")
+    g = guard(SqliteUsageStore(blocked / "usage.sqlite3"), clock)  # its directory can't be created
     with pytest.raises(UsageUnavailableError):
         g.check()
     with pytest.raises(UsageUnavailableError):
-        g.reserve(LIMITS.unknown_cost)  # fail closed: nothing is sent without a reservation
+        g.reserve(LIMITS.unknown_cost)  # nothing is sent without a reservation
+    with pytest.raises(UsageUnavailableError), g.operation():
+        pass
     reservation = Reservation(0.01, (g._key("spent"), g._key("spent", g.SERVICE)), clock.now + timedelta(hours=1))
     g.settle(reservation, cost=0.005)  # a paid reply is still returned: the failure is logged
+    corrupt = tmp_path / "corrupt.sqlite3"
+    corrupt.write_bytes(b"this is not a database" * 100)
+    with pytest.raises(UsageUnavailableError):
+        guard(SqliteUsageStore(corrupt), clock).reserve(0.01)
+
+
+def test_expired_rows_are_ignored_and_cleaned_up(tmp_path):
+    now = [1_000_000.0]
+    store = SqliteUsageStore(tmp_path / "usage.sqlite3", clock=lambda: now[0])
+    store.adjust(["usage:2026-11-06:spent:old"], 0.5, 60)
+    store.set("usage:lock:old", "token", 60)
+    now[0] += 61
+    assert store.mget(["usage:2026-11-06:spent:old", "usage:lock:old"]) == [None, None]  # expired: gone at once
+    assert store.set("usage:lock:old", "new", 60, only_if_absent=True)  # an expired lock can be taken
+    now[0] += SqliteUsageStore.CLEANUP_INTERVAL + 61
+    store.adjust(["usage:2026-11-07:spent:new"], 0.1, 3600)  # a write triggers the cleanup
+    with sqlite3.connect(store.path) as conn:
+        assert [row[0] for row in conn.execute("SELECT key FROM usage")] == ["usage:2026-11-07:spent:new"]
+
+
+def test_the_database_holds_no_ip_and_no_content(tmp_path, clock):
+    store = SqliteUsageStore(tmp_path / "usage.sqlite3")
+    g = guard(store, clock, ip="203.0.113.7")
+    g.settle(g.reserve(0.02), cost=0.01)
+    g.unlock("wrong code")
+    with g.operation("session-a"):
+        pass
+    with sqlite3.connect(store.path) as conn:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        rows = conn.execute("SELECT key, value FROM usage").fetchall()
+    assert rows and all(
+        re.fullmatch(r"usage:(\d{4}-\d{2}-\d{2}:\w+|lock):[0-9a-f]{32}|usage:\d{4}-\d{2}-\d{2}:spent:all", key)
+        for key, _ in rows
+    )
+    raw = b"".join(p.read_bytes() for p in tmp_path.iterdir())
+    assert b"203.0.113.7" not in raw and b"wrong code" not in raw
+
+
+def test_parallel_evaluations_wait_for_settlements_on_sqlite(tmp_path, clock):
+    g = guard(SqliteUsageStore(tmp_path / "usage.sqlite3"), clock)
+    connector = BudgetConnector(g, hold=True, release_after=AnswerEvaluator.MAX_WORKERS - 2)
+    result = AnswerEvaluator(connector=connector).evaluate_all(_answers(6), Position("Dev"))
+    assert [e.score for e in result.evaluations] == [7] * 6 and len(connector.sent) == 6
+    assert g.status()[0] == pytest.approx(6 * 0.001)
 
 
 # ---------- controller ----------

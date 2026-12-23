@@ -72,13 +72,13 @@ Beschreibung können Sie stattdessen einfügen.
 
 ## 5. Nutzungszähler zur Kostenbegrenzung
 
-Damit die Kosten der KI-Anfragen begrenzt bleiben, zählt die App die Kosten pro Besucher und Tag in einer Datenbank
-bei **Upstash, Inc.** (USA; Redis-Datenbankdienst). Gespeichert wird nur ein pseudonymer Schlüssel (HMAC-Hash der
+Damit die Kosten der KI-Anfragen begrenzt bleiben, zählt die App die Kosten pro Besucher und Tag in einer kleinen
+Datenbankdatei (SQLite) auf dem Server, auf dem die App bei Streamlit Community Cloud läuft (siehe Abschnitt 3); ein
+gesonderter Datenbankdienst wird nicht genutzt. Gespeichert wird nur ein pseudonymer Schlüssel (HMAC-Hash der
 IP-Adresse mit geheimem Schlüssel; die IP-Adresse selbst wird nicht gespeichert) zusammen mit dem Datum, die
 Kostensumme, ob ein Zugangscode freigeschaltet wurde, die Zahl falscher Codes und eine kurzlebige Sperre gegen
-parallele Anfragen. Die Einträge laufen am Ende des Tages (UTC) plus einer Stunde automatisch ab.
-Den Speicherort der Datenbank sowie Verträge mit Upstash habe ich für diese Version nicht gesondert geprüft; es
-gelten die Bedingungen und [Datenschutzhinweise von Upstash](https://upstash.com/trust/privacy.pdf).
+parallele Anfragen, aber keine Interviewinhalte und kein Lebenslauf. Die Einträge laufen am Ende des Tages (UTC) plus
+einer Stunde ab und werden dann gelöscht; bei einem Neustart der App kann die Datei auch früher zurückgesetzt werden.
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO (Schutz vor Missbrauch und unbegrenzten Kosten).
 
@@ -129,7 +129,7 @@ Rechenzentrum in der EU zu verlegen; bis zum Abschluss des Umzugs werden E-Mails
 
 ## 10. Verschlüsselung
 
-Die App ist über HTTPS erreichbar; auch die Verbindungen zu OpenRouter und Upstash sind TLS-verschlüsselt.
+Die App ist über HTTPS erreichbar; auch die Verbindung zu OpenRouter ist TLS-verschlüsselt.
 
 ## 11. Ihre Rechte
 

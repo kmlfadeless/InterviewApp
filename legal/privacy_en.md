@@ -69,12 +69,12 @@ Postings on other sites are not retrieved; you can paste their description inste
 
 ## 5. Usage counters for cost control
 
-To keep the cost of AI requests limited, the app counts the cost per visitor and day in a database at **Upstash, Inc.**
-(USA; Redis database service). It stores only a pseudonymous key (HMAC hash of the IP address with a secret key; the IP
-address itself is not stored) together with the date, the cost total, whether an access code was unlocked, the number
-of wrong codes and a short-lived lock against parallel requests. The entries expire automatically at the end of the
-day (UTC) plus one hour. I have not separately verified the database's location or contracts with Upstash for this
-version; Upstash's terms and [privacy notice](https://upstash.com/trust/privacy.pdf) apply.
+To keep the cost of AI requests limited, the app counts the cost per visitor and day in a small database file (SQLite)
+on the server that runs the app at Streamlit Community Cloud (see section 3); no separate database service is used. It
+stores only a pseudonymous key (HMAC hash of the IP address with a secret key; the IP address itself is not stored)
+together with the date, the cost total, whether an access code was unlocked, the number of wrong codes and a
+short-lived lock against parallel requests, but no interview content and no CV. The entries expire at the end of the
+day (UTC) plus one hour and are then deleted; the file may also be reset earlier when the app restarts.
 
 **Legal basis:** Art. 6(1)(f) GDPR (protection against abuse and unlimited cost).
 
@@ -123,7 +123,7 @@ continue to be processed in the USA.
 
 ## 10. Encryption
 
-The app is served over HTTPS; the connections to OpenRouter and Upstash are TLS-encrypted too.
+The app is served over HTTPS; the connection to OpenRouter is TLS-encrypted too.
 
 ## 11. Your rights
 

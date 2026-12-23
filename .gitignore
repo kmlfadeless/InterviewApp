@@ -33,6 +33,12 @@ Thumbs.db
 *.db
 *.sqlite
 *.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.db-journal
+*.db-wal
+*.db-shm
 *.pdf
 !/interview/assets/demo_cv.pdf
 gitleaks-report*

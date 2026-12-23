@@ -203,13 +203,12 @@ def fake_connector() -> FakeConnector:
 
 
 @pytest.fixture(autouse=True)
-def _no_api_key(monkeypatch):
-    """Make sure nothing accidentally uses a real key from `.env` — nor the real usage store: with Upstash configured
-    the tests would spend the production budgets and access-code attempts (in-memory store instead).
+def _no_api_key(monkeypatch, tmp_path_factory):
+    """Make sure nothing accidentally uses a real key from `.env` — nor the real usage database: the app's SQLite
+    store points at a throwaway file of this test session instead of `USAGE_DB_PATH`.
     No test may reach a job platform: the fetcher's DNS lookups fail unless a test fakes them."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
-    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "")
-    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "")
+    monkeypatch.setenv("USAGE_DB_PATH", str(tmp_path_factory.getbasetemp() / "usage" / "usage.sqlite3"))
     from interview.services import web_page_fetcher
 
     def no_dns(*_args, **_kwargs):

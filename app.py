@@ -34,7 +34,7 @@ if st.query_params.get("page") in LEGAL_PAGES:
 
 @st.cache_resource
 def usage_store():
-    """One store per server process, shared by all sessions (Upstash when configured, see usage_store.py)."""
+    """One store per server process, shared by all sessions (a local SQLite file, see usage_store.py)."""
     return default_usage_store()
 
 

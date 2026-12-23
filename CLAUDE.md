@@ -66,13 +66,16 @@ dict-like store).
   (`interview/assets/fonts`, DejaVu: Latin + Cyrillic); all text is written as plain text.
 - Spending limits (`services/usage_guard.py`, see README): `app.py` builds a `UsageGuard` for the visitor
   (`st.context.ip_address`, stored only as a salted hash; no IP = one shared "unknown" budget) on a shared store
-  (`usage_store.py`: Upstash Redis REST, in-memory fallback). The controller puts it on every connector
+  (`usage_store.py`: `SqliteUsageStore`, a local SQLite file at `USAGE_DB_PATH`, schema created on first use; every
+  write one `BEGIN IMMEDIATE` transaction on its own connection, so thread-safe and atomic; expired rows ignored and
+  purged; any database error → `UsageUnavailableError`, never a fallback to memory. `MemoryUsageStore` is for tests
+  only). The controller puts it on every connector
   (`connector.usage`): `complete()` calls `reserve(connector.max_cost(system, user, max_tokens))` before each request
   (the prompt at 2 characters per token + 100, plus the full `max_tokens`, at `LlmModel.price`, which is also sent as
   `provider.max_price`; unknown models use the dearest price; the prompt part is an estimate, never describe the
   reservation as a guaranteed maximum), which atomically adds it to the visitor's and the
-  app-wide total or refuses if either would exceed its limit: `store.add_within`, one Lua
-  script on Upstash) and `settle(reservation, cost=…/error=…)` after it, which replaces the reservation with the actual
+  app-wide total or refuses if either would exceed its limit: `store.add_within`, one SQLite
+  transaction) and `settle(reservation, cost=…/error=…)` after it, which replaces the reservation with the actual
   `usage.cost` on the counters it was charged to (`Reservation.keys`, so a request over 00:00 UTC is settled on the
   old day) in one atomic step (`store.adjust`, never below 0). 4xx refusals are free; a missing cost or an unknown
   outcome keeps the reservation, at least `UNKNOWN_COST_USD`. Never split these into separate per-key updates or
@@ -127,7 +130,7 @@ dict-like store).
 
 ## Conventions
 
-- Secrets: `OPENROUTER_API_KEY`, `ACCESS_CODE`, `USAGE_HASH_SALT`, `UPSTASH_REDIS_REST_*` live in `.env` locally
+- Secrets: `OPENROUTER_API_KEY`, `ACCESS_CODE`, `USAGE_HASH_SALT` live in `.env` locally
   (git-ignored, loaded by `openrouter.py`) and in the app's Secrets on Community Cloud (root-level secrets become env
   vars). Never print or commit them.
 - The OpenRouter Claude Code plugin (`openrouter@openrouter`) is enabled in `.claude/settings.json`;
@@ -159,7 +162,7 @@ dict-like store).
 - Renovate reads its configuration from `main`; this branch's `renovate.json` is merged in for it and blocks Python
   interpreter upgrades (Community Cloud runs 3.12). Never enable automerge; a Gitleaks update needs the workflow
   checksum updated by hand. Run `uv lock --check` and the full checks after any dependency change.
-- This branch and `main` (VPS) are independent deployments (Python version, dependencies, Upstash vs MariaDB, models,
+- This branch and `main` (VPS) are independent deployments (Python version, dependencies, SQLite vs MariaDB, models,
   configuration, privacy text, analytics). Never merge or synchronize them; port a shared change only on request and
   adapt it to this branch.
 
@@ -168,9 +171,11 @@ dict-like store).
 - Controller logic: instantiate `InterviewController({}, generator=<fake with .generate(position, language,
   profile=None, settings=None)>)` (fakes for generator, evaluator, detector, CV analyzer and CV matcher in `tests/conftest.py`) — plain dict store, no
   Streamlit or network needed. `make_pdf(text)` in conftest builds a tiny text PDF for CV tests.
-- Spending: `tests/test_usage.py` uses a fixed `Clock`, `threading.Barrier` for parallel reservations and `FakeUpstash`
-  (an `httpx.MockTransport` that mirrors the Lua scripts). `tests/test_upstash_integration.py` runs the real scripts
-  against a disposable local Redis only when `UPSTASH_INTEGRATION_URL`/`_TOKEN` are set (README); never production.
+- Spending: `tests/test_usage.py` uses a fixed `Clock`, `threading.Barrier` for parallel reservations, and its `store`
+  fixture runs the guard tests on both `MemoryUsageStore` and a real `SqliteUsageStore` in `tmp_path`. SQLite-only
+  tests cover schema creation, separate connections racing on one file, rollback (a trigger fails the second write),
+  a locked or unusable database, expiry cleanup and that no IP or content reaches the file. `conftest.py` points
+  `USAGE_DB_PATH` at a throwaway file; tests must never open the real database.
 
 ## Language
 

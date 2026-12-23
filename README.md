@@ -10,8 +10,8 @@ its questions, scores and advice can be wrong, and they are not a professional a
 | Streamlit Community Cloud (this branch) | https://interview-kml.streamlit.app | `streamlit-cloud` |
 | Self-hosted (Docker, MariaDB, ZDR models) | https://interview.lozhkin.dev | `main` |
 
-This branch is deployed automatically by Streamlit Community Cloud. It keeps the Cloud setup (Upstash counters, its
-models); the self-hosted version on `main` adds a hardened deployment and stricter data routing. Only
+This branch is deployed automatically by Streamlit Community Cloud. It keeps the Cloud setup (local SQLite counters,
+its models); the self-hosted version on `main` adds a hardened deployment and stricter data routing. Only
 shared changes (legal notices, UI) are ported between them.
 
 ## What it does
@@ -52,9 +52,9 @@ scored locally. More detail for contributors: [CLAUDE.md](CLAUDE.md).
 - Python 3.12 (`.python-version`, the version Streamlit Community Cloud runs; the code stays compatible with Python 3.9
   syntax), dependencies locked with [uv](https://docs.astral.sh/uv/) (`uv.lock`).
 - [Streamlit](https://streamlit.io) for the UI, the OpenAI Python SDK pointed at [OpenRouter](https://openrouter.ai)
-  for the models, `httpx` for job pages and the Upstash REST API, `pypdf` to read CVs and `fpdf2` with bundled DejaVu
+  for the models, `httpx` for job pages, `pypdf` to read CVs and `fpdf2` with bundled DejaVu
   fonts for the results PDF.
-- [Upstash Redis](https://upstash.com) (REST) for the spending counters on Community Cloud, an in-memory store otherwise.
+- SQLite (Python's built-in `sqlite3`) for the spending counters, in a local file.
 - Ruff, pytest with Streamlit AppTest, pre-commit and Gitleaks for checks.
 
 ## Deployment (Streamlit Community Cloud)
@@ -142,17 +142,24 @@ values in quotes); Streamlit turns root-level secrets into environment variables
 OPENROUTER_API_KEY = "..."
 ACCESS_CODE = "..."               # never commit it; without it no access code can be entered
 USAGE_HASH_SALT = "any long random string"  # visitors are stored as salted IP hashes
-UPSTASH_REDIS_REST_URL = "https://<name>.upstash.io"  # free Upstash Redis database, REST API
-UPSTASH_REDIS_REST_TOKEN = "..."
 # Optional, defaults shown:
 # DAILY_LIMIT_USD = "0.10"
 # ELEVATED_DAILY_LIMIT_USD = "1.00"
 # SERVICE_DAILY_LIMIT_USD = "5.00"
 # UNKNOWN_COST_USD = "0.01"       # charged at least when a request's cost can't be known
 # LLM_TIMEOUT_SECONDS = "90"      # per OpenRouter request; the SDK never retries on its own
+# USAGE_DB_PATH = "/path/usage.sqlite3"  # default: interviewapp/usage.sqlite3 in the temporary directory
 ```
 
-Without the Upstash settings the counters live in memory: fine for local runs, but they reset on every restart.
+The counters live in a local SQLite database (Python's built-in `sqlite3`), created with its schema on first use. Each
+reservation and each settlement is one SQLite transaction over both totals (`BEGIN IMMEDIATE`: one writer at a time,
+also across processes), so parallel requests can't be admitted past a limit together; each operation has its own
+connection, so the parallel evaluations are thread-safe. Rows hold only day-keyed totals, access-code attempts and lock
+tokens under a salted HMAC of the visitor's IP (no IP, no interview content, no CV) and expire at the end of their UTC
+day plus an hour; expired rows are ignored at once and deleted regularly. Any database error refuses requests rather
+than counting wrongly (fail closed). Streamlit Community Cloud may reset local storage on a restart or redeploy: the
+day's counters then start again from zero, which is accepted; the OpenRouter key's own credit limit remains the last
+safeguard. SQLite files are ignored by Git.
 
 ## Development checks
 
@@ -180,23 +187,10 @@ YAML and TOML, reject merge markers, and normalize whitespace and final newlines
 Lint and formatting hooks can edit files; review and stage their changes before
 committing again. Tests run separately so commits stay fast. They use fakes
 (`tests/conftest.py`), a mocked OpenRouter connector and synthetic PDFs, and never call
-a paid API, a job site or Upstash.
-
-The Upstash store's Lua scripts (atomic reservation and settlement) are tested against a
-fake in `tests/test_usage.py`. To run them against a real Redis, start a disposable local
-one behind an Upstash-compatible REST proxy; these tests write and delete keys, so never
-point them at the production database:
-
-```sh
-docker network create usage-it
-docker run -d --rm --name usage-it-redis --network usage-it redis:8-alpine
-docker run -d --rm --name usage-it-srh --network usage-it -p 127.0.0.1:18079:80 \
-  -e SRH_MODE=env -e SRH_TOKEN=local-test-token \
-  -e SRH_CONNECTION_STRING=redis://usage-it-redis:6379 hiett/serverless-redis-http:latest
-UPSTASH_INTEGRATION_URL=http://127.0.0.1:18079 UPSTASH_INTEGRATION_TOKEN=local-test-token \
-  uv run --frozen pytest -q tests/test_upstash_integration.py
-docker stop usage-it-srh usage-it-redis && docker network rm usage-it
-```
+a paid API or a job site. The spending tests run against a real SQLite file per test
+(and the app's store points at a throwaway file): parallel reservations from separate
+connections, settlements, access-code attempts, rollback of a write that fails halfway,
+a locked or unusable database, expiry and cleanup.
 
 Without those two variables the tests are skipped.
 
@@ -239,7 +233,9 @@ are proposed for `.python-version` or the devcontainer.
   prompt), so with Claude Sonnet 5.5 the default $0.10 visitor budget may not be enough for a whole interview even
   when the actual cost is lower (see "Spending limits"). The prompt part is an estimate, not a guaranteed maximum. A reply cut off at its output limit is handled like any unusable reply. A request whose cost
   cannot be known keeps its reservation, at least `UNKNOWN_COST_USD`; the OpenRouter key's own credit limit is the last
-  safeguard. Model prices are fixed in `LlmModel` and must be updated together with the models. Without Upstash the counters are per process and reset on restart.
+  safeguard. Model prices are fixed in `LlmModel` and must be updated together with the models.
+- The spending counters are in a local SQLite file, which Streamlit Community Cloud may reset on a restart or
+  redeploy; the day's counters then start again from zero.
 - Visitors are told apart by IP address, so people behind one network share a budget.
 
 ## License
