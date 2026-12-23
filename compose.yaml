@@ -46,5 +46,19 @@ services:
       - -c
       - uv run --frozen ruff check . && uv run --frozen ruff format --check . && uv run --frozen pytest -q -p no:cacheprovider
 
+  # The CI secret scan: Gitleaks over the full Git history of this checkout (all branches, findings redacted):
+  # `make secrets`. Needs a normal clone (a `git worktree` checkout points to a .git folder outside the mount).
+  gitleaks:
+    profiles: [tools]
+    image: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    environment:
+      # The mounted checkout belongs to another user than the container's; let git read it.
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: /src
+    volumes:
+      - .:/src:ro
+    command: [git, --redact, --no-banner, --verbose, --log-opts=--all, /src]
+
 volumes:
   check_venv:

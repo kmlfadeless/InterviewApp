@@ -22,6 +22,7 @@ Run the applicable checks and report exact outcomes, skips and blockers.
 - `uv run --frozen pytest -q`
 - `uv run --frozen pre-commit run --all-files` in a safe worktree. Hooks may rewrite files. Review their diff.
 - `make check` for the Docker equivalent of lint, formatting and tests. Verify image startup and health when packaging changes. Never load production settings for local checks.
+- `gitleaks git --redact --log-opts="--all" .` or `make secrets` for the full-history secret scan that CI runs.
 
 Use tests/conftest.py fakes and a plain mapping for InterviewController. Test UI with Streamlit AppTest and a mocked OpenRouterConnector.complete. Match the actual service's JSON schema, including the category-keyed question object. Re-fetch widget handles after reruns. For upload simulation see tests/test_app.py. Keep network and paid calls out of automated tests. Use deterministic clocks and synchronization for concurrent cases.
 
@@ -41,6 +42,15 @@ Use tests/conftest.py fakes and a plain mapping for InterviewController. Test UI
 - Reserve against visitor and global USD budgets atomically before a request. Settle against the original reservation. Treat uncertain outcomes conservatively. A token estimate is not a guaranteed upper bound. Always propagate UsageLimitError to the controller and preserve access-code limits and targeted retries. Never silently fall back to memory on configured database failure. Memory mode is process-local and resets on restart.
 - Store only necessary pseudonymous accounting data with expiry. Use a daily salted HMAC of visitor identity and a shared unknown bucket if unavailable. Trust an IP header only behind a trusted proxy that overwrites it. Never trust arbitrary forwarded headers. Keep secrets such as ACCESS_CODE, USAGE_HASH_SALT, USAGE_DB_PASSWORD and OPENROUTER_API_KEY outside source control.
 - Preserve JobUrl and WebPageFetcher allowlists for individual Greenhouse, Lever and Ashby postings. Rebuild URLs from validated IDs. Retain public-address checks, pinned connections, TLS hostname verification, restricted redirects, disabled environment proxies, size/time caps and fetch throttling. Never fall back to arbitrary fetching. Review platform permissions before expanding support.
+
+## Secrets, documents and publication
+
+- Gitleaks 8.30.1 is a permanent check: the `gitleaks-system` pre-commit hook scans staged changes and `.github/workflows/secret-scan.yml` scans the full history of all refs on every push and pull request. Keep the versions pinned in step (hook rev, workflow checksum, compose image digest, docs). Always use `--redact`. Never print, log or commit secret values or scan reports. Add no allowlist or `.gitleaks.toml` exception without a justification comment, and never suppress a genuine finding. A leaked credential must be rotated; a history rewrite does not revoke it. Only the owner rotates credentials.
+- Configuration lives in `.env` (ignored) or deployment secrets. `.env.example` holds placeholders only. Keep the secret-scan workflow free of secrets, write permissions and deployment steps.
+- User-provided documents (CVs, postings, answers) are processed in memory only. Never commit, log, cache to disk or use real ones in tests. Only the fictional demo CV is a tracked PDF.
+- Commit only original work and third-party material whose license allows redistribution, with its notice. Never add course or assignment texts, screenshots, externally hosted course assets or other proprietary material. Keep the repository understandable without any external learning platform.
+- Before publishing, check that both branch histories pass Gitleaks, that no proprietary material or private data is reachable and that IDE and local files stay untracked. Publishing, history rewrites of remote branches and force-pushes need explicit owner approval.
+- `main` (VPS) and `streamlit-cloud` (Community Cloud) are independent deployments with their own Python version, dependencies, storage, models, configuration, privacy text and analytics. Never merge or synchronize them; port a shared change only on request and adapt it to the branch.
 
 ## Publication and privacy
 
