@@ -21,8 +21,8 @@ use it to practise job interviews: the app uses AI models to generate questions,
 not meant for hiring decisions.
 
 There is no user account, no advertising, no tracking script and no analytics cookies; the only third-party script is
-Cloudflare's bot check (section 6). Reach is measured only on the server, from the log files (section 5). What you enter is **not** stored on the server – not on disk, not in a
-database and not in log files (see section 7).
+Cloudflare's bot check (section 6). Reach is measured only on the server, from the log files (section 5). What you enter
+is **not** stored on the server – not on disk, not in a database and not in log files (see section 7).
 
 ## 3. Hosting
 
@@ -122,15 +122,16 @@ carry the risk that authorities there access the data and that your rights are h
 
 ### Bot check (Cloudflare Turnstile)
 
-Before the AI features can be used, the start page runs Cloudflare Turnstile, a service of **Cloudflare, Inc.**
-(USA), which checks that the app is used by a person and not by an automated program. It protects the paid AI
-requests against automated abuse. For this your browser loads a script from Cloudflare and connects to Cloudflare,
-which receives your IP address and technical information about your browser and device (for example the user agent
-and characteristics of the browser) and may store information in your browser needed for the check. To confirm the
-result, the app sends Cloudflare only the check's one-time token and your IP address – never your input, CV, questions
-or answers. The app remembers only in the running session that the check was passed. Cloudflare may process the data
-in the USA; for transfers to the USA the European Commission's adequacy decision on the EU-US Data Privacy Framework
-(Art. 45 GDPR) applies insofar as Cloudflare is certified under it.
+When you open the start page, it runs Cloudflare Turnstile, a service of **Cloudflare, Inc.** (USA), which checks that
+the app is used by a person and not by an automated program; the AI features can only be used once this check is passed
+(once per session; the privacy and terms pages don't load it). It protects the paid AI requests against automated abuse.
+For this your browser loads a script from Cloudflare and connects to Cloudflare, which receives your IP address and
+technical information about your browser and device (for example the user agent and characteristics of the browser) and
+may store information in your browser needed for the check. To confirm the result, the app sends Cloudflare only the
+check's one-time token and your IP address – never your input, CV, questions or answers. The app remembers only in the
+running session that the check was passed. Cloudflare may process the data in the USA; for transfers to the USA the
+European Commission's adequacy decision on the EU-US Data Privacy Framework (Art. 45 GDPR) applies insofar as Cloudflare
+is certified under it.
 
 **Legal basis:** Art. 6(1)(f) GDPR; my legitimate interest is protecting the app and its limited budget against
 automated abuse. Storing and reading information in your browser for the check is strictly necessary to provide the
@@ -149,7 +150,8 @@ AI features you request (Section 25(2) no. 2 TDDDG). More information:
   **Legal basis:** Art. 6(1)(f) GDPR (protection against abuse and unlimited costs).
 - **The app's technical logs** contain only events such as error types, no content.
 - **In your browser:** a strictly necessary cookie (`_streamlit_xsrf`) that protects file uploads, and technical
-  settings of the interface in local storage (Section 25(2) no. 2 TDDDG). Streamlit's usage statistics are turned off.
+  settings of the interface in local storage (Section 25(2) no. 2 TDDDG); for what Cloudflare Turnstile may store
+  for the bot check, see section 6. Streamlit's usage statistics are turned off.
 
 **Job posting links:** if you paste a link to a job posting on Greenhouse, Lever or Ashby, the server retrieves
 this one posting from the platform (Greenhouse and Lever via their public job board interfaces). The platform sees

@@ -18,9 +18,10 @@ Weiterbildung. Sie können damit Vorstellungsgespräche üben: Die App erzeugt m
 bewertet Ihre Antworten und gibt Hinweise. **Sie interagieren dabei mit einem KI-System.** Die Ergebnisse können
 fehlerhaft sein und sind keine professionelle Beurteilung; die App ist nicht für Personalentscheidungen gedacht.
 
-Es gibt kein Benutzerkonto, keine Werbung, kein Tracking-Skript und keine Cookies zur Analyse; das einzige Skript
-eines Dritten ist die Bot-Prüfung von Cloudflare (Abschnitt 6). Die Reichweite wird nur serverseitig aus den Logfiles gemessen (Abschnitt 5). Inhalte, die Sie eingeben, werden **nicht** auf dem
-Server gespeichert – weder auf der Festplatte noch in einer Datenbank noch in Logdateien (siehe Abschnitt 7).
+Es gibt kein Benutzerkonto, keine Werbung, kein Tracking-Skript und keine Cookies zur Analyse; das einzige Skript eines
+Dritten ist die Bot-Prüfung von Cloudflare (Abschnitt 6). Die Reichweite wird nur serverseitig aus den Logfiles gemessen
+(Abschnitt 5). Inhalte, die Sie eingeben, werden **nicht** auf dem Server gespeichert – weder auf der Festplatte noch in
+einer Datenbank noch in Logdateien (siehe Abschnitt 7).
 
 ## 3. Hosting
 
@@ -124,16 +125,17 @@ Abs. 1 lit. f DSGVO. Weitere Informationen: [Datenschutzerklärung von OpenRoute
 
 ### Bot-Prüfung (Cloudflare Turnstile)
 
-Bevor die KI-Funktionen genutzt werden können, führt die Startseite Cloudflare Turnstile aus, einen Dienst der
-**Cloudflare, Inc.** (USA), der prüft, dass die App von einem Menschen und nicht von einem automatisierten Programm
-genutzt wird. Das schützt die kostenpflichtigen KI-Anfragen vor automatisiertem Missbrauch. Dafür lädt Ihr Browser ein
-Skript von Cloudflare und verbindet sich mit Cloudflare; Cloudflare erhält dabei Ihre IP-Adresse und technische
+Wenn Sie die Startseite öffnen, führt sie Cloudflare Turnstile aus, einen Dienst der **Cloudflare, Inc.** (USA), der
+prüft, dass die App von einem Menschen und nicht von einem automatisierten Programm genutzt wird; die KI-Funktionen
+können erst nach bestandener Prüfung genutzt werden (einmal pro Sitzung; die Seiten Datenschutz und Nutzungsbedingungen
+laden sie nicht). Das schützt die kostenpflichtigen KI-Anfragen vor automatisiertem Missbrauch. Dafür lädt Ihr Browser
+ein Skript von Cloudflare und verbindet sich mit Cloudflare; Cloudflare erhält dabei Ihre IP-Adresse und technische
 Informationen über Ihren Browser und Ihr Gerät (zum Beispiel den User-Agent und Merkmale des Browsers) und kann für die
 Prüfung erforderliche Informationen in Ihrem Browser speichern. Um das Ergebnis zu bestätigen, sendet die App an
 Cloudflare nur das Einmal-Token der Prüfung und Ihre IP-Adresse – niemals Ihre Eingaben, Ihren Lebenslauf, Fragen oder
-Antworten. Die App merkt sich nur in der laufenden Sitzung, dass die Prüfung bestanden wurde. Cloudflare kann die
-Daten in den USA verarbeiten; für Übermittlungen in die USA gilt der Angemessenheitsbeschluss der Europäischen
-Kommission zum EU-US Data Privacy Framework (Art. 45 DSGVO), soweit Cloudflare danach zertifiziert ist.
+Antworten. Die App merkt sich nur in der laufenden Sitzung, dass die Prüfung bestanden wurde. Cloudflare kann die Daten
+in den USA verarbeiten; für Übermittlungen in die USA gilt der Angemessenheitsbeschluss der Europäischen Kommission zum
+EU-US Data Privacy Framework (Art. 45 DSGVO), soweit Cloudflare danach zertifiziert ist.
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO; mein berechtigtes Interesse ist der Schutz der App und ihres
 begrenzten Budgets vor automatisiertem Missbrauch. Das Speichern und Auslesen von Informationen in Ihrem Browser für
@@ -153,8 +155,8 @@ TDDDG). Weitere Informationen: [Datenschutzerklärung von Cloudflare](https://ww
   **Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO (Schutz vor Missbrauch und unbegrenzten Kosten).
 - **Technische Protokolle der App** enthalten nur Ereignisse wie Fehlertypen, keine Inhalte.
 - **Im Browser:** ein technisch notwendiges Cookie (`_streamlit_xsrf`) zum Schutz von Datei-Uploads und technische
-  Einstellungen der Oberfläche im lokalen Speicher (§ 25 Abs. 2 Nr. 2 TDDDG). Die Nutzungsstatistik von Streamlit ist
-  abgeschaltet.
+  Einstellungen der Oberfläche im lokalen Speicher (§ 25 Abs. 2 Nr. 2 TDDDG); was Cloudflare Turnstile für die
+  Bot-Prüfung speichern kann, steht in Abschnitt 6. Die Nutzungsstatistik von Streamlit ist abgeschaltet.
 
 **Links zu Stellenanzeigen:** Wenn Sie einen Link zu einer Stellenanzeige bei Greenhouse, Lever oder Ashby
 einfügen, ruft der Server genau diese eine Anzeige bei der Plattform ab (bei Greenhouse und Lever über deren
