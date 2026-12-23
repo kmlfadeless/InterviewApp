@@ -122,20 +122,34 @@ carry the risk that authorities there access the data and that your rights are h
 
 ### Bot check (Cloudflare Turnstile)
 
-When you open the start page, it runs Cloudflare Turnstile, a service of **Cloudflare, Inc.** (USA), which checks that
-the app is used by a person and not by an automated program; the AI features can only be used once this check is passed
-(once per session; the privacy and terms pages don't load it). It protects the paid AI requests against automated abuse.
-For this your browser loads a script from Cloudflare and connects to Cloudflare, which receives your IP address and
-technical information about your browser and device (for example the user agent and characteristics of the browser) and
-may store information in your browser needed for the check. To confirm the result, the app sends Cloudflare only the
-check's one-time token and your IP address – never your input, CV, questions or answers. The app remembers only in the
-running session that the check was passed. Cloudflare may process the data in the USA; for transfers to the USA the
-European Commission's adequacy decision on the EU-US Data Privacy Framework (Art. 45 GDPR) applies insofar as Cloudflare
-is certified under it.
+When you open the start page, it runs Cloudflare Turnstile, a service of **Cloudflare, Inc.**, 101 Townsend St.,
+San Francisco, CA 94107, USA, which checks that the app is used by a person and not by an automated program; the AI
+features can only be used once this check is passed (once per session; the privacy and terms pages don't load it). It
+protects the paid AI requests against automated abuse.
+
+**What is processed:** your browser loads a script from Cloudflare (`challenges.cloudflare.com`) and runs the check
+there. According to Cloudflare's [Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/),
+Turnstile processes signals from your browser such as your IP address, the TLS fingerprint and the user agent, together
+with the app's site key and address; it does not read what you enter on the page. To confirm the result, the app sends
+Cloudflare only the check's one-time token and your IP address – never your input, CV, questions or answers. The app
+remembers only in the running session that the check was passed.
+
+**In your browser:** Turnstile stores an entry (`cf.turnstile.u`) in your browser's local storage for Cloudflare's
+domain. The app does not use Cloudflare's cookie-based pre-clearance.
+
+**Cloudflare's role:** according to the Turnstile Privacy Addendum, Cloudflare processes the signals for the bot check
+as a processor on my behalf. Cloudflare also uses them as an independent controller to improve Turnstile's bot
+detection, based on its own legitimate interests; Cloudflare is responsible for that processing, and you can contact its
+data protection officer at [dpo@cloudflare.com](mailto:dpo@cloudflare.com).
+
+**Transfer to the USA:** Cloudflare may process the data in the USA. Cloudflare states that it is certified under the
+EU-US Data Privacy Framework; transfers are then based on the European Commission's adequacy decision (Art. 45 GDPR).
+Where that does not apply, Cloudflare relies on the EU standard contractual clauses (Art. 46(2)(c) GDPR).
 
 **Legal basis:** Art. 6(1)(f) GDPR; my legitimate interest is protecting the app and its limited budget against
-automated abuse. Storing and reading information in your browser for the check is strictly necessary to provide the
-AI features you request (Section 25(2) no. 2 TDDDG). More information:
+automated abuse. Storing the entry in your browser and reading the signals from it is strictly necessary to provide the
+AI features you request, which are only available after the check (Section 25(2) no. 2 TDDDG). More information:
+[Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/),
 [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
 
 ## 7. What the app itself stores

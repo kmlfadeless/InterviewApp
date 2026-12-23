@@ -125,22 +125,40 @@ Abs. 1 lit. f DSGVO. Weitere Informationen: [Datenschutzerklärung von OpenRoute
 
 ### Bot-Prüfung (Cloudflare Turnstile)
 
-Wenn Sie die Startseite öffnen, führt sie Cloudflare Turnstile aus, einen Dienst der **Cloudflare, Inc.** (USA), der
-prüft, dass die App von einem Menschen und nicht von einem automatisierten Programm genutzt wird; die KI-Funktionen
-können erst nach bestandener Prüfung genutzt werden (einmal pro Sitzung; die Seiten Datenschutz und Nutzungsbedingungen
-laden sie nicht). Das schützt die kostenpflichtigen KI-Anfragen vor automatisiertem Missbrauch. Dafür lädt Ihr Browser
-ein Skript von Cloudflare und verbindet sich mit Cloudflare; Cloudflare erhält dabei Ihre IP-Adresse und technische
-Informationen über Ihren Browser und Ihr Gerät (zum Beispiel den User-Agent und Merkmale des Browsers) und kann für die
-Prüfung erforderliche Informationen in Ihrem Browser speichern. Um das Ergebnis zu bestätigen, sendet die App an
-Cloudflare nur das Einmal-Token der Prüfung und Ihre IP-Adresse – niemals Ihre Eingaben, Ihren Lebenslauf, Fragen oder
-Antworten. Die App merkt sich nur in der laufenden Sitzung, dass die Prüfung bestanden wurde. Cloudflare kann die Daten
-in den USA verarbeiten; für Übermittlungen in die USA gilt der Angemessenheitsbeschluss der Europäischen Kommission zum
-EU-US Data Privacy Framework (Art. 45 DSGVO), soweit Cloudflare danach zertifiziert ist.
+Wenn Sie die Startseite öffnen, führt sie Cloudflare Turnstile aus, einen Dienst der **Cloudflare, Inc.**,
+101 Townsend St., San Francisco, CA 94107, USA, der prüft, dass die App von einem Menschen und nicht von einem
+automatisierten Programm genutzt wird; die KI-Funktionen können erst nach bestandener Prüfung genutzt werden (einmal pro
+Sitzung; die Seiten Datenschutz und Nutzungsbedingungen laden sie nicht). Das schützt die kostenpflichtigen KI-Anfragen
+vor automatisiertem Missbrauch.
+
+**Was verarbeitet wird:** Ihr Browser lädt ein Skript von Cloudflare (`challenges.cloudflare.com`) und führt dort die
+Prüfung aus. Laut Cloudflares [Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/)
+verarbeitet Turnstile dabei Signale Ihres Browsers wie Ihre IP-Adresse, den TLS-Fingerabdruck und den User-Agent sowie
+den Websiteschlüssel und die Adresse der App; was Sie auf der Seite eingeben, liest Turnstile nicht. Um das Ergebnis zu
+bestätigen, sendet die App an Cloudflare nur das Einmal-Token der Prüfung und Ihre IP-Adresse – niemals Ihre Eingaben,
+Ihren Lebenslauf, Fragen oder Antworten. Die App merkt sich nur in der laufenden Sitzung, dass die Prüfung bestanden
+wurde.
+
+**In Ihrem Browser:** Turnstile speichert einen Eintrag (`cf.turnstile.u`) im lokalen Speicher Ihres Browsers für die
+Domain von Cloudflare. Die cookiebasierte Vorab-Freigabe (Pre-Clearance) von Cloudflare nutzt die App nicht.
+
+**Rolle von Cloudflare:** Laut Turnstile Privacy Addendum verarbeitet Cloudflare die Signale für die Bot-Prüfung als
+Auftragsverarbeiter in meinem Auftrag. Darüber hinaus nutzt Cloudflare sie als eigenständig Verantwortlicher, um die
+Bot-Erkennung von Turnstile zu verbessern, gestützt auf eigene berechtigte Interessen; für diese Verarbeitung ist
+Cloudflare verantwortlich, erreichbar über den Datenschutzbeauftragten unter
+[dpo@cloudflare.com](mailto:dpo@cloudflare.com).
+
+**Übermittlung in die USA:** Cloudflare kann die Daten in den USA verarbeiten. Nach eigenen Angaben ist Cloudflare
+nach dem EU-US Data Privacy Framework zertifiziert; die Übermittlung erfolgt dann auf Grundlage des
+Angemessenheitsbeschlusses der Europäischen Kommission (Art. 45 DSGVO). Soweit dieser nicht greift, stützt sich
+Cloudflare auf die EU-Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO).
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO; mein berechtigtes Interesse ist der Schutz der App und ihres
-begrenzten Budgets vor automatisiertem Missbrauch. Das Speichern und Auslesen von Informationen in Ihrem Browser für
-die Prüfung ist unbedingt erforderlich, um die von Ihnen gewünschten KI-Funktionen bereitzustellen (§ 25 Abs. 2 Nr. 2
-TDDDG). Weitere Informationen: [Datenschutzerklärung von Cloudflare](https://www.cloudflare.com/privacypolicy/).
+begrenzten Budgets vor automatisiertem Missbrauch. Das Speichern des Eintrags in Ihrem Browser und das Auslesen der
+Signale sind unbedingt erforderlich, um die von Ihnen gewünschten KI-Funktionen bereitzustellen, die erst nach der
+Prüfung verfügbar sind (§ 25 Abs. 2 Nr. 2 TDDDG). Weitere Informationen:
+[Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/),
+[Datenschutzerklärung von Cloudflare](https://www.cloudflare.com/privacypolicy/).
 
 ## 7. Was die App selbst speichert
 
