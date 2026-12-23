@@ -3,6 +3,7 @@
 *
 !pyproject.toml
 !uv.lock
+!LICENSE
 !app.py
 !.streamlit/config.toml
 !interview/

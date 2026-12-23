@@ -73,6 +73,7 @@ jobs:
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             --label "org.opencontainers.image.description=InterviewApp (self-hosted version)" \
+            --label "org.opencontainers.image.licenses=LicenseRef-Proprietary" \
             -t "${tag}" -t "${IMAGE}:main" .
           docker push "${tag}"
           docker push "${IMAGE}:main"

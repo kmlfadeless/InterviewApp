@@ -4,7 +4,7 @@ FROM python:3.15-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.14 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock LICENSE ./
 RUN uv sync --frozen --no-dev --no-install-project
 # No page of the demo may be indexed: put the robots tag into the HTML Streamlit serves (fails the build if not found).
 RUN index=/app/.venv/lib/python3.15/site-packages/streamlit/static/index.html \
