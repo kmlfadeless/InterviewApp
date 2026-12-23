@@ -128,6 +128,9 @@ dict-like store).
   repository must be understandable without any external learning platform.
 - Publishing, remote history rewrites, force-pushes and deployments need explicit owner approval. A push to this
   branch redeploys Community Cloud.
+- Renovate reads its configuration from `main`; this branch's `renovate.json` is merged in for it and blocks Python
+  interpreter upgrades (Community Cloud runs 3.12). Never enable automerge; a Gitleaks update needs the workflow
+  checksum updated by hand. Run `uv lock --check` and the full checks after any dependency change.
 - This branch and `main` (VPS) are independent deployments (Python version, dependencies, Upstash vs MariaDB, models,
   configuration, privacy text, analytics). Never merge or synchronize them; port a shared change only on request and
   adapt it to this branch.

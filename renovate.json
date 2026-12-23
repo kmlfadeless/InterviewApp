@@ -1,0 +1,14 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Overrides for the streamlit-cloud branch (Streamlit Community Cloud, Python 3.12). Renovate reads its configuration from the default branch (main), which lists this branch and merges this file in when it processes it (useBaseBranchConfig). Merging to this branch redeploys Community Cloud, so nothing is merged automatically.",
+  "automerge": false,
+  "platformAutomerge": false,
+  "packageRules": [
+    {
+      "description": "Community Cloud runs Python 3.12: no new interpreter for .python-version or the devcontainer image (patch and digest updates stay allowed).",
+      "matchPackageNames": ["python", "mcr.microsoft.com/devcontainers/python"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    }
+  ]
+}
