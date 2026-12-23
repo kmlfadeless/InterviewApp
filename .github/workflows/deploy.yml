@@ -25,7 +25,7 @@ env:
 jobs:
   test:
     name: Lint and tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -50,7 +50,7 @@ jobs:
     name: Build and push the image
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -86,7 +86,7 @@ jobs:
   deploy:
     name: Deploy to the VPS
     needs: image
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: production
     # One deployment at a time; a newer run waits instead of cancelling.
