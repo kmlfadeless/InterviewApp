@@ -106,8 +106,11 @@ def _utc_now() -> datetime:
 
 class MariaDbUsageStore:
     """The same counters in MariaDB (table `usage_kv`). Every operation is one short transaction that locks its rows
-    (`SELECT … FOR UPDATE` after `INSERT IGNORE` of placeholder rows, keys in sorted order), so concurrent requests of
-    all processes see consistent totals. Any database failure raises `UsageUnavailableError` (requests are refused)."""
+    before reading them, so concurrent requests of all processes see consistent totals. Any database failure raises
+    `UsageUnavailableError` (requests are refused).
+
+    Transactions wait for each other instead of deadlocking because each one locks rows exclusively from the start
+    (never shared first, see `_locked`), by primary key and in sorted key order, the cleanup included."""
 
     TIMEOUT = 5  # seconds for connecting, reading and writing
     POOL_SIZE = 8
@@ -125,6 +128,9 @@ class MariaDbUsageStore:
             "write_timeout": self.TIMEOUT,
             "charset": "utf8mb4",
             "autocommit": False,
+            # Row locks without gap locks, and no snapshot: under REPEATABLE READ, MariaDB 11.6.2+ refuses to lock a row
+            # changed since the transaction's first read (error 1020, `innodb_snapshot_isolation`).
+            "init_command": "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
         }
         self._pool: queue.LifoQueue[Any] = queue.LifoQueue(maxsize=self.POOL_SIZE)
         self._ready = False
@@ -180,18 +186,30 @@ class MariaDbUsageStore:
                     self._ready = True
         if time.monotonic() - self._last_cleanup > self.CLEANUP_EVERY:
             self._last_cleanup = time.monotonic()
-            with self._transaction() as cursor:
-                cursor.execute("DELETE FROM usage_kv WHERE expires_at <= %s", (_utc_now(),))
+            self._delete_expired()
+
+    def _delete_expired(self) -> None:
+        """Delete by primary key in sorted order, like every other transaction: one `DELETE … WHERE expires_at <= …`
+        would lock the rows in the order of the expiry index and could deadlock with a request reusing them."""
+        now = _utc_now()
+        with self._transaction() as cursor:
+            cursor.execute("SELECT k FROM usage_kv WHERE expires_at <= %s", (now,))  # a plain read: locks nothing
+            for key in sorted(key for (key,) in cursor.fetchall()):
+                cursor.execute("DELETE FROM usage_kv WHERE k = %s AND expires_at <= %s", (key, now))
 
     @contextmanager
     def _locked(self, keys: list[str]) -> Iterator[tuple[Any, dict[str, str | None]]]:
-        """Lock `keys` (creating expired placeholders for missing ones) and yield the cursor and their live values."""
+        """Lock `keys` (creating expired placeholders for missing ones) and yield the cursor and their live values.
+
+        `ON DUPLICATE KEY UPDATE` locks an existing row exclusively. `INSERT IGNORE` would take a shared lock, which
+        several transactions can hold at once: each then waits for the others to upgrade its own, a deadlock."""
         self._setup()
-        keys = sorted(set(keys))  # one lock order everywhere: no deadlocks between our own transactions
+        keys = sorted(set(keys))  # one lock order everywhere (see the class docstring)
         with self._transaction() as cursor:
             now = _utc_now()
             cursor.executemany(
-                "INSERT IGNORE INTO usage_kv (k, v, expires_at) VALUES (%s, '', '1970-01-01 00:00:00')",
+                "INSERT INTO usage_kv (k, v, expires_at) VALUES (%s, '', '1970-01-01 00:00:00')"
+                " ON DUPLICATE KEY UPDATE k = k",
                 [(key,) for key in keys],
             )
             placeholders = ", ".join(["%s"] * len(keys))
