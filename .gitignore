@@ -1,6 +1,39 @@
+# Local configuration and secrets: copy .env.example to .env. Never commit real values.
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+.claude/settings.local.json
+
+# Python, test and tool caches
 .venv/
 __pycache__/
+*.py[cod]
 .pytest_cache/
 .ruff_cache/
-.streamlit/secrets.toml
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.egg-info/
+build/
+dist/
+
+# IDE and operating system files
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local artifacts: logs, databases, downloaded result PDFs or CVs, secret scan reports.
+# The fictional demo CV is the only PDF that belongs in the repository.
+*.log
+*.db
+*.sqlite
+*.sqlite3
+*.pdf
+!/interview/assets/demo_cv.pdf
+gitleaks-report*
+*.sarif

@@ -1,4 +1,5 @@
-# Only what the Dockerfile copies is needed; keep secrets and local state out of the build context.
+# Only what the Dockerfile copies is needed; keep secrets, local state, IDE files, caches and scan reports
+# out of the build context (everything not re-included below stays out, including .env and .git).
 *
 !pyproject.toml
 !uv.lock
@@ -9,3 +10,4 @@
 !locales/
 !legal/
 **/__pycache__
+**/*.py[cod]
