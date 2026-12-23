@@ -24,7 +24,9 @@ class OpenRouterConnector:
     no dearer than the model's standard price (`provider.max_price`). Together with an estimate of the prompt they give
     the reservation made against the visitor's and the app-wide daily limit first (with a `usage` guard). The output
     part is a true maximum; the prompt part is an estimate, not a guarantee (tokens are counted by the provider).
-    Each request times out after `TIMEOUT` seconds (`LLM_TIMEOUT_SECONDS`, default 90, as on `main`).
+    Each request times out after `TIMEOUT` seconds (`LLM_TIMEOUT_SECONDS`, default 90) and the SDK never retries it
+    by itself (`max_retries=0`), as on `main`: one reservation covers exactly one request. The services retry once
+    themselves, each retry with its own reservation.
     """
 
     BASE_URL = "https://openrouter.ai/api/v1"
@@ -46,7 +48,7 @@ class OpenRouterConnector:
         if self._client is None:
             if not self._api_key:
                 raise RuntimeError("OPENROUTER_API_KEY is not set (expected in .env).")
-            self._client = OpenAI(base_url=self.BASE_URL, api_key=self._api_key, timeout=self.TIMEOUT)
+            self._client = OpenAI(base_url=self.BASE_URL, api_key=self._api_key, timeout=self.TIMEOUT, max_retries=0)
         return self._client
 
     def price(self) -> tuple[float, float]:

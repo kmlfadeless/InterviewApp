@@ -389,6 +389,70 @@ def test_requests_time_out_after_90_seconds_like_main(monkeypatch):
     assert openrouter._env_int("LLM_TIMEOUT_SECONDS", 90) == 90
 
 
+def _sdk_connector(g, handler):
+    """A connector whose real OpenAI client sends through `handler` (an httpx mock): counts actual HTTP attempts."""
+    connector = OpenRouterConnector(api_key="test-key")
+    connector.usage = g
+    connector.client._client = httpx.Client(transport=httpx.MockTransport(handler))
+    return connector
+
+
+def test_the_sdk_never_retries_on_its_own():
+    assert OpenRouterConnector(api_key="test-key").client.max_retries == 0
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_a_failed_request_is_sent_once_and_charged_once(store, clock, status):
+    g = guard(store, clock)
+    attempts = []
+
+    def handler(request):
+        attempts.append(request)
+        return httpx.Response(status, json={"error": {"message": "unavailable"}}, headers={"retry-after": "0"})
+
+    with pytest.raises(openai.APIStatusError):
+        _sdk_connector(g, handler).complete("s", "u", max_tokens=500)
+    assert len(attempts) == 1  # the SDK default would have sent it 3 times under one reservation
+    worst_case = max(OpenRouterConnector(api_key="test-key").max_cost("s", "u", 500), LIMITS.unknown_cost)
+    assert g.status()[0] == pytest.approx(worst_case if status >= 500 else 0.0)  # 429: refused, not billed
+
+
+def test_a_lost_connection_is_not_retried_and_keeps_its_reservation(store, clock):
+    g = guard(store, clock)
+    attempts = []
+
+    def handler(request):
+        attempts.append(request)
+        raise httpx.ConnectError("connection reset", request=request)
+
+    connector = _sdk_connector(g, handler)
+    with pytest.raises(openai.APIConnectionError):
+        connector.complete("s", "u", max_tokens=500)
+    assert len(attempts) == 1
+    assert g.status()[0] == pytest.approx(max(connector.max_cost("s", "u", 500), LIMITS.unknown_cost))
+
+
+def test_a_successful_request_through_the_sdk_is_charged_its_reported_cost(store, clock):
+    g = guard(store, clock)
+    reply = {
+        "id": "x",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "m",
+        "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "hi"}}],
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2, "cost": 0.0003},
+    }
+    attempts = []
+
+    def handler(request):
+        attempts.append(json.loads(request.content))
+        return httpx.Response(200, json=reply)
+
+    assert _sdk_connector(g, handler).complete("s", "u", max_tokens=500) == "hi"
+    assert len(attempts) == 1 and attempts[0]["max_tokens"] == 500
+    assert g.status()[0] == pytest.approx(0.0003)
+
+
 def test_connector_caps_the_reply_and_the_price(store, clock):
     connector, calls = _connector(guard(store, clock), _reply(0.001))
     connector.complete("s", "u", max_tokens=700)

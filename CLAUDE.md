@@ -78,7 +78,9 @@ dict-like store).
   outcome keeps the reservation, at least `UNKNOWN_COST_USD`. Never split these into separate per-key updates or
   settle on today's keys. `check()` only tells whether anything can still run. Every service passes its own
   `MAX_TOKENS` to `complete()` (the generator `QuestionGenerator.max_tokens(questions)`), the same budgets as `main`;
-  `DEFAULT_MAX_TOKENS` applies otherwise. `AnswerEvaluator.evaluate_all` schedules the parallel evaluations itself:
+  `DEFAULT_MAX_TOKENS` applies otherwise. The client has `timeout=TIMEOUT` (`LLM_TIMEOUT_SECONDS`, 90) and
+  `max_retries=0`: SDK retries would send one request several times under a single reservation; keep them off (the
+  services retry themselves, each with its own reservation). `AnswerEvaluator.evaluate_all` schedules the parallel evaluations itself:
   a request refused by `reserve()` (`BudgetExceededError`/`ServiceBudgetExceededError`, never sent) is queued again
   while another evaluation is running or has settled since it started, with concurrency reduced to what is in flight;
   otherwise (or after `MAX_DEFERRALS`/`MAX_WAIT`) the refusal is final and `EvaluationRefusedError` carries the

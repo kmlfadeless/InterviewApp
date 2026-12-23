@@ -125,7 +125,8 @@ lower. An evaluation refused only because others are still in flight is not coun
 so it waits until another evaluation has settled and is then tried again, with fewer in parallel. Only when nothing
 is left to wait for (or after 3 minutes) is the refusal final; the answers evaluated so far are kept, the others
 are marked "not evaluated: spending limit" and can be sent again after an access code. No answer is sent more often
-than its normal one retry.
+than its normal one retry. The OpenAI SDK's own automatic retries are off, so each reservation covers exactly one
+request; a step's single retry makes a new reservation.
 
 The reservation is close to a worst case, so with the dearest model it is large: with Claude Sonnet 5.5 one answer evaluation
 reserves about $0.025, six evaluated in parallel about $0.15, and the worst cases of a default interview add up to
@@ -148,7 +149,7 @@ UPSTASH_REDIS_REST_TOKEN = "..."
 # ELEVATED_DAILY_LIMIT_USD = "1.00"
 # SERVICE_DAILY_LIMIT_USD = "5.00"
 # UNKNOWN_COST_USD = "0.01"       # charged at least when a request's cost can't be known
-# LLM_TIMEOUT_SECONDS = "90"      # per OpenRouter request
+# LLM_TIMEOUT_SECONDS = "90"      # per OpenRouter request; the SDK never retries on its own
 ```
 
 Without the Upstash settings the counters live in memory: fine for local runs, but they reset on every restart.
