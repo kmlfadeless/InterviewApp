@@ -1,0 +1,183 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Dependency updates for both deployment branches. This file (read from the default branch) applies to main (self-hosted VPS, Python 3.15); streamlit-cloud's own renovate.json is merged in for that branch (useBaseBranchConfig). Nothing is merged automatically: every PR runs CI and needs a review. Merging to main deploys the VPS; merging to streamlit-cloud redeploys Community Cloud.",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigestsToSemver"
+  ],
+  "useBaseBranchConfig": "merge",
+  "baseBranchPatterns": [
+    "main",
+    "streamlit-cloud"
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": [
+    "before 7am on monday"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "automerge": false,
+  "platformAutomerge": false,
+  "separateMajorMinor": true,
+  "separateMultipleMajor": true,
+  "rangeStrategy": "update-lockfile",
+  "prConcurrentLimit": 5,
+  "lockFileMaintenance": {
+    "description": "Refresh uv.lock (transitive dependencies) once a week, as its own PR.",
+    "enabled": true,
+    "schedule": [
+      "before 7am on monday"
+    ]
+  },
+  "vulnerabilityAlerts": {
+    "description": "Security fixes are raised immediately, outside the schedule; still reviewed by hand.",
+    "labels": [
+      "dependencies",
+      "security"
+    ],
+    "schedule": [
+      "at any time"
+    ]
+  },
+  "customManagers": [
+    {
+      "description": "uv installed with pip in the deploy workflow.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/deploy\\.yml$/"
+      ],
+      "matchStrings": [
+        "pip install uv==(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "uv",
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "description": "Gitleaks CLI in the secret-scan workflow. The checksum next to the version must be updated by hand from the release's checksums file (the job fails until then).",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/secret-scan\\.yml$/"
+      ],
+      "matchStrings": [
+        "GITLEAKS_VERSION: (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "gitleaks/gitleaks",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "description": "Gitleaks pre-commit hook, pinned to a release commit with a frozen tag comment.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.pre-commit-config\\.yaml$/"
+      ],
+      "matchStrings": [
+        "repo: https://github\\.com/gitleaks/gitleaks\\s+rev: (?<currentDigest>[0-9a-f]{40}) # frozen: (?<currentValue>v\\S+)"
+      ],
+      "depNameTemplate": "https://github.com/gitleaks/gitleaks",
+      "packageNameTemplate": "https://github.com/gitleaks/gitleaks",
+      "datasourceTemplate": "git-tags"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Python libraries the app runs with: minor and patch updates together.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchDepTypes": [
+        "project.dependencies"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Python dependencies"
+    },
+    {
+      "description": "Development and check tools: minor and patch updates together.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchDepTypes": [
+        "dependency-groups"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Python dev tools"
+    },
+    {
+      "description": "GitHub Actions: minor, patch and digest updates together.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pin",
+        "pinDigest"
+      ],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "uv must be the same version in the Dockerfile, the check container and the deploy workflow.",
+      "matchPackageNames": [
+        "ghcr.io/astral-sh/uv",
+        "uv"
+      ],
+      "groupName": "uv"
+    },
+    {
+      "description": "Gitleaks in the hook, the workflow and the make secrets container move together (update the workflow checksum by hand).",
+      "matchPackageNames": [
+        "gitleaks/gitleaks",
+        "https://github.com/gitleaks/gitleaks",
+        "ghcr.io/gitleaks/gitleaks"
+      ],
+      "groupName": "Gitleaks",
+      "prBodyNotes": [
+        "Update `GITLEAKS_SHA256` in `.github/workflows/secret-scan.yml` from the release's checksums file before merging."
+      ]
+    },
+    {
+      "description": "Python itself (base images, devcontainer): a new minor version means a new interpreter and needs .python-version, requires-python, Ruff's target and the Dockerfile's site-packages path changed together. Raised only on approval in the dependency dashboard.",
+      "matchPackageNames": [
+        "python",
+        "mcr.microsoft.com/devcontainers/python"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
+      "groupName": "Python runtime",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Patch and digest updates of the Python base images.",
+      "matchPackageNames": [
+        "python",
+        "mcr.microsoft.com/devcontainers/python"
+      ],
+      "matchUpdateTypes": [
+        "patch",
+        "digest"
+      ],
+      "groupName": "Python base images"
+    },
+    {
+      "description": "Every major update gets its own PR, a label and a manual go-ahead in the dependency dashboard.",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "labels": [
+        "dependencies",
+        "major"
+      ],
+      "dependencyDashboardApproval": true
+    }
+  ]
+}

@@ -50,6 +50,7 @@ Use tests/conftest.py fakes and a plain mapping for InterviewController. Test UI
 - User-provided documents (CVs, postings, answers) are processed in memory only. Never commit, log, cache to disk or use real ones in tests. Only the fictional demo CV is a tracked PDF.
 - Commit only original work and third-party material whose license allows redistribution, with its notice. Never add course or assignment texts, screenshots, externally hosted course assets or other proprietary material. Keep the repository understandable without any external learning platform.
 - Before publishing, check that both branch histories pass Gitleaks, that no proprietary material or private data is reachable and that IDE and local files stay untracked. Publishing, history rewrites of remote branches and force-pushes need explicit owner approval.
+- Renovate (`renovate.json`, read from main for both branches, `useBaseBranchConfig: merge`) proposes updates; never enable automerge. Keep grouped versions in step (uv in Dockerfile, compose and deploy workflow; Gitleaks in hook, workflow checksum and compose digest). Python minor upgrades need dashboard approval and a coordinated change. After any dependency change run `uv lock --check` and the full checks.
 - `main` (VPS) and `streamlit-cloud` (Community Cloud) are independent deployments with their own Python version, dependencies, storage, models, configuration, privacy text and analytics. Never merge or synchronize them; port a shared change only on request and adapt it to the branch.
 
 ## Publication and privacy
