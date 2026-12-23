@@ -36,7 +36,7 @@ jobs:
           python-version-file: .python-version
       - name: Install uv and the locked dependencies
         run: |
-          pip install uv==0.13.14
+          pip install uv==0.14.0
           uv sync --frozen
       - name: Ruff
         run: |
