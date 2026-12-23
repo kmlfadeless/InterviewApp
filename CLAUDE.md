@@ -95,7 +95,9 @@ dict-like store).
   nginx sends `X-Robots-Tag`. Don't add a `robots.txt` block (crawlers would no longer see the tag).
 - CV consent: the uploader is disabled until the candidate ticks `cv_consent_checkbox` (`AppState.cv_consent`, after
   the notice that the CV text goes via OpenRouter to the model provider); unticking calls `set_cv_consent(False)`,
-  which drops their CV, profile and match (a running analysis is discarded). The consent is only about the CV:
+  which drops their CV, profile and match (a running analysis is discarded). The controller enforces it too:
+  `submit_cv` and `analyze_cv` refuse a real CV without `cv_consent` (tests set it with `set_cv_consent(True)`
+  before uploading). The consent is only about the CV:
   everything else works without it. `use_demo_cv()` analyses the fictional `interview/assets/demo_cv.pdf`
   (`cv_demo`, no consent needed). Error messages shown to users never contain exception details (`{detail}` params
   stay internal; `client.showErrorDetails = "none"`).
