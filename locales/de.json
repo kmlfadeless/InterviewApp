@@ -116,6 +116,7 @@
   "results.pdf_file_name": "interview-ergebnisse.pdf",
   "evaluation.test_comment": "Testantwort: Die Punktzahl wurde zufällig gewählt, die Antwort wurde nicht bewertet.",
   "evaluation.failed": "Diese Antwort konnte gerade nicht bewertet werden (der KI-Dienst hat nicht richtig geantwortet). Sie zählt nicht zum Gesamtergebnis.",
+  "evaluation.refused": "Diese Antwort wurde nicht bewertet: Das Ausgabenlimit war erreicht, bevor sie gesendet werden konnte. Sie zählt nicht zum Gesamtergebnis.",
   "evaluation.choice_correct": "Richtig.",
   "evaluation.choice_partial": "Teilweise richtig.",
   "evaluation.choice_wrong": "Nicht richtig.",

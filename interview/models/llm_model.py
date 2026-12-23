@@ -32,7 +32,8 @@ class LlmModel(str, Enum):
     @property
     def price(self) -> tuple[float, float]:
         """Highest price accepted for the model, USD per million (prompt, completion) tokens: OpenRouter's standard
-        price. Sent as `provider.max_price`, so the spending reservation computed from it is a real upper bound."""
+        price. Sent as `provider.max_price`, so no endpoint charges more per token than the spending reservation assumes
+        (the number of prompt tokens is still an estimate)."""
         return _PRICES[self]
 
 

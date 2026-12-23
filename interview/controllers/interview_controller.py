@@ -8,7 +8,14 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from interview.errors import CvAnalysisError, CvMatchError, PositionDetectionError, SummaryError, UsageLimitError
+from interview.errors import (
+    CvAnalysisError,
+    CvMatchError,
+    EvaluationRefusedError,
+    PositionDetectionError,
+    SummaryError,
+    UsageLimitError,
+)
 from interview.i18n import Message, translate
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.cv_match import CvMatch
@@ -622,6 +629,9 @@ class InterviewController:
                 ).evaluations
         except _StepJoined:
             return
+        except EvaluationRefusedError as exc:  # the limit left some answers unevaluated: keep the others
+            self._refused(exc)
+            fresh = exc.result.evaluations
         except UsageLimitError as exc:
             self._refused(exc)
             fresh = [Evaluation(questions[i], None, translate(state.language, "evaluation.failed")) for i in todo]

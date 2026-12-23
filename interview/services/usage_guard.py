@@ -1,7 +1,8 @@
 """Daily per-visitor spending limit for OpenRouter, plus an app-wide daily cap.
 
 Every OpenRouter request goes through `OpenRouterConnector.complete`, which first `reserve()`s the most the request
-can cost (prompt estimate + `max_tokens` at the model's maximum price) and, after it, `settle()`s the reservation with the actual cost OpenRouter reports
+can cost (prompt estimate + `max_tokens` at the model's maximum price; the prompt part is an estimate, not a
+guaranteed maximum) and, after it, `settle()`s the reservation with the actual cost OpenRouter reports
 (`usage.cost`, USD). The reservation is atomic and counts against both the visitor's and the app-wide total at once,
 so parallel requests can't be admitted past a limit; the settlement adjusts both totals in one atomic step too, and
 always those of the day the reservation was made (a request running over 00:00 UTC is settled on the day that was
@@ -153,7 +154,7 @@ class UsageGuard:
             raise self._limit_error(elevated)
 
     def reserve(self, amount: float) -> Reservation:
-        """Before a request: atomically add `amount` (the most it can cost) to the visitor's and the app-wide total, or
+        """Before a request: atomically add `amount` (its estimated maximum cost) to the visitor's and the app-wide total, or
         refuse it if either would go over its limit. Returns the reservation for `settle()`."""
         amount = max(float(amount), 0.0)
         elevated = bool(self.store.mget([self._key("elevated")])[0])

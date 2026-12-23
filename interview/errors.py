@@ -88,5 +88,17 @@ class BusyError(UsageLimitError):
     """Another AI operation is already running for the same visitor."""
 
 
+class EvaluationRefusedError(UsageLimitError):
+    """Some answers could not be evaluated because a spending limit refused their requests, even after waiting for the
+    other evaluations' reservations to settle. `result` (an `InterviewResult`) holds every evaluation, the refused ones
+    unevaluated, so the successful ones are kept; the message and the access-code offer are the limit's own."""
+
+    def __init__(self, cause: UsageLimitError, result: Any):
+        super().__init__(cause.message.key, **cause.message.params)
+        self.offer_access_code = cause.offer_access_code
+        self.cause = cause
+        self.result = result
+
+
 class UsageUnavailableError(UsageLimitError):
     """The spending counters can't be read or written, so requests are refused (fail closed)."""

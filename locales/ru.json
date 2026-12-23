@@ -116,6 +116,7 @@
   "results.pdf_file_name": "rezultaty-sobesedovaniya.pdf",
   "evaluation.test_comment": "Тестовый ответ: оценка выбрана случайно, ответ не оценивался.",
   "evaluation.failed": "Сейчас не удалось оценить этот ответ (сервис ИИ ответил некорректно). Он не учтён в общем результате.",
+  "evaluation.refused": "Этот ответ не оценён: лимит расходов был достигнут до того, как его удалось отправить. Он не учтён в общем результате.",
   "evaluation.choice_correct": "Правильно.",
   "evaluation.choice_partial": "Частично правильно.",
   "evaluation.choice_wrong": "Неправильно.",

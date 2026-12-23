@@ -14,8 +14,9 @@ class OpenRouterConnector:
     """Thin wrapper around OpenRouter's OpenAI-compatible chat completions API.
 
     Every reply is capped at `max_tokens` (each service passes its own budget), and routing is restricted to endpoints
-    no dearer than the model's standard price (`provider.max_price`). Together they bound what a request can cost, and
-    with a `usage` guard that bound is reserved against the visitor's and the app-wide daily limit first.
+    no dearer than the model's standard price (`provider.max_price`). Together with an estimate of the prompt they give
+    the reservation made against the visitor's and the app-wide daily limit first (with a `usage` guard). The output
+    part is a true maximum; the prompt part is an estimate, not a guarantee (tokens are counted by the provider).
     """
 
     BASE_URL = "https://openrouter.ai/api/v1"
@@ -47,8 +48,10 @@ class OpenRouterConnector:
             return self.FALLBACK_PRICE
 
     def max_cost(self, system: str, user: str, max_tokens: int) -> float:
-        """Upper bound of a request's cost: a generous prompt estimate (2 characters per token, also for Cyrillic)
-        plus the full `max_tokens` at the maximum price."""
+        """What a request is reserved: a generous prompt estimate (2 characters per token, also for Cyrillic, plus
+        100) and the full `max_tokens`, both at the maximum price. The output part is a true maximum; the prompt part
+        is only an estimate (the provider's tokenizer decides), so a request may cost more: `settle` then charges
+        the difference."""
         prompt_price, completion_price = self.price()
         prompt_tokens = (len(system) + len(user)) // 2 + 100
         return (prompt_tokens * prompt_price + max_tokens * completion_price) / 1_000_000
@@ -59,7 +62,7 @@ class OpenRouterConnector:
 
     def complete(self, system: str, user: str, temperature: float = 1.0, max_tokens: Optional[int] = None) -> str:
         """Send a system + user message and return the assistant's text, at most `max_tokens` long (default
-        `DEFAULT_MAX_TOKENS`). With a `usage` guard the request first reserves its maximum cost (`max_cost`; refused
+        `DEFAULT_MAX_TOKENS`). With a `usage` guard the request first reserves its estimated maximum cost (`max_cost`; refused
         with `UsageLimitError` when that could exceed a daily limit), and its actual cost then replaces the reservation."""
         max_tokens = max_tokens or self.DEFAULT_MAX_TOKENS
         reservation = self.usage.reserve(self.max_cost(system, user, max_tokens)) if self.usage else None
