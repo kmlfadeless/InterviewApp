@@ -62,7 +62,8 @@ A public demo with a paid API needs hard limits. Every request:
 - takes one of a fixed number of slots per container (`LLM_MAX_CONCURRENT_REQUESTS`), has a timeout and no hidden retries;
 - has a `max_tokens` cap per step and a `provider.max_price` cap at the model's list price, so its worst-case cost is known;
 - **reserves** that worst-case cost atomically against two daily budgets before it is sent, and is settled to the
-  actual `usage.cost` afterwards:
+  actual `usage.cost` afterwards, in one transaction for both budgets and always on the UTC day the reservation was
+  charged to (a request running over midnight doesn't hand out budget on the new day):
   - per visitor: $0.10/day, or $1.00/day after entering the access code;
   - the whole app: $1.00/day, which no access code can lift.
 
