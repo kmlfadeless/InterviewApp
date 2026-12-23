@@ -16,8 +16,9 @@ Labels are locale keys (`locales/*.json`); pass `translate` to render them in th
 
 import html
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Any
 
 import streamlit.components.v1 as components
 
@@ -66,7 +67,7 @@ _CIRCUMFERENCE = 2 * math.pi * _RADIUS
 COMPONENT_HEIGHT = 370  # iframe height in px; fits the card incl. one wrapped label line
 
 
-def normalize_score(score: Any, max_score: int = DEFAULT_MAX_SCORE) -> Optional[int]:
+def normalize_score(score: Any, max_score: int = DEFAULT_MAX_SCORE) -> int | None:
     """Coerce any input to an int in 0..max_score, or None if it is missing / not a number.
 
     Out-of-range numbers are clamped (e.g. 120 -> 100, -5 -> 0).
@@ -75,7 +76,7 @@ def normalize_score(score: Any, max_score: int = DEFAULT_MAX_SCORE) -> Optional[
         return None
     try:
         value = float(score)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if math.isnan(value):
         return None
@@ -121,7 +122,7 @@ html, body {{ margin: 0; padding: 0; background: transparent; }}
 
 
 def render_score_card(
-    score: Any, max_score: int = DEFAULT_MAX_SCORE, translate: Translate = _english, aria_label: Optional[str] = None
+    score: Any, max_score: int = DEFAULT_MAX_SCORE, translate: Translate = _english, aria_label: str | None = None
 ) -> str:
     """Standalone HTML document for the card. `score` is 0..max_score; None/invalid (or max_score <= 0)
     shows 'unavailable'. `aria_label` names the meter for screen readers (default: "Overall score")."""
@@ -201,7 +202,7 @@ def score_card(
     max_score: int = DEFAULT_MAX_SCORE,
     height: int = COMPONENT_HEIGHT,
     translate: Translate = _english,
-    aria_label: Optional[str] = None,
+    aria_label: str | None = None,
 ) -> None:
     """Render the score card in the current Streamlit container."""
     components.html(render_score_card(score, max_score, translate, aria_label), height=height)

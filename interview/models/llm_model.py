@@ -1,7 +1,7 @@
-from enum import Enum
+from enum import StrEnum
 
 
-class LlmModel(str, Enum):
+class LlmModel(StrEnum):
     """The LLMs the candidate can choose on the start page. The value is the OpenRouter model ID.
 
     Every LLM call of an interview (CV, questions, evaluation, summary) goes to the chosen model. All three are fast,
@@ -15,7 +15,7 @@ class LlmModel(str, Enum):
     CLAUDE = "anthropic/claude-haiku-5.5"
 
     @classmethod
-    def default(cls) -> "LlmModel":
+    def default(cls) -> LlmModel:
         return cls.GPT
 
     @property

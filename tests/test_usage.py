@@ -2,7 +2,7 @@
 
 import re
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import httpx
@@ -25,7 +25,7 @@ from interview.services.usage_store import MariaDbUsageStore, MemoryUsageStore
 from tests.conftest import FakeCvAnalyzer, FakeDetector, FakeGenerator
 
 LIMITS = UsageLimits(access_code="Open Sesame", hash_salt="pepper", service=5.00)  # app-wide cap tested separately
-NOON = datetime(2026, 11, 6, 12, 0, tzinfo=timezone.utc)
+NOON = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
 
 
 class Clock:
@@ -122,7 +122,7 @@ def test_the_app_wide_cap_stops_everyone(store, clock):
 
 
 def test_spending_resets_at_utc_midnight(store):
-    clock = Clock(datetime(2026, 11, 6, 23, 59, 59, tzinfo=timezone.utc))
+    clock = Clock(datetime(2026, 11, 6, 23, 59, 59, tzinfo=UTC))
     g = guard(store, clock)
     g._add(0.10)
     assert g.unlock("open sesame")[0] == AccessCodeResult.ACCEPTED
@@ -135,7 +135,7 @@ def test_spending_resets_at_utc_midnight(store):
 
 
 def test_a_request_running_over_midnight_is_settled_on_the_day_it_was_charged(store):
-    clock = Clock(datetime(2026, 11, 6, 23, 59, 59, tzinfo=timezone.utc))
+    clock = Clock(datetime(2026, 11, 6, 23, 59, 59, tzinfo=UTC))
     g = guard(store, clock)
     reservation = g.reserve(0.08)
     clock.now += timedelta(seconds=2)  # the reply arrives at 00:00:01 UTC
@@ -409,7 +409,7 @@ class FakeDatabase:
         self.fail_on_update = fail_on_update  # raise on the n-th UPDATE (1-based); 0: never
         self.updates = 0
 
-    def connect(self) -> "FakeConnection":
+    def connect(self) -> FakeConnection:
         return FakeConnection(self)
 
 
@@ -420,7 +420,7 @@ class FakeConnection:
     def ping(self, reconnect: bool = False) -> None:
         pass
 
-    def cursor(self) -> "FakeCursor":
+    def cursor(self) -> FakeCursor:
         return FakeCursor(self)
 
     def _begin(self) -> dict:
@@ -448,7 +448,7 @@ class FakeCursor:
     def __init__(self, conn: FakeConnection):
         self.conn, self.result = conn, []
 
-    def __enter__(self) -> "FakeCursor":
+    def __enter__(self) -> FakeCursor:
         return self
 
     def __exit__(self, *exc) -> None:
@@ -515,7 +515,7 @@ def test_database_failure_during_settlement_changes_neither_total(clock):
 
 
 def test_database_store_settles_over_midnight_on_the_charged_day():
-    clock = Clock(datetime(2026, 11, 6, 23, 59, 59, tzinfo=timezone.utc))
+    clock = Clock(datetime(2026, 11, 6, 23, 59, 59, tzinfo=UTC))
     db = FakeDatabase()
     store = db_store(db)
     g = guard(store, clock)

@@ -13,7 +13,7 @@ AI Interview is an educational, anonymous Streamlit interview practice app. Keep
 
 Use uv and the committed lockfile. Install with `uv sync --locked`. Add dependencies via `uv add` or `uv add --dev` only when justified. Review lockfile changes. Use `uv run --frozen streamlit run app.py` for local work with safe configuration. Docker Compose alternatives are listed by `make help`.
 
-Main targets Python 3.15 via .python-version. Preserve the declared Python floor and Ruff target (currently 3.9) and shared-source compatibility with the separate 3.12 branch. Avoid newer syntax and runtime APIs while this policy holds. A grammar check alone cannot establish runtime compatibility. Change the minimum only by explicit decision with matching metadata, tooling and docs.
+This branch targets Python 3.15 only: `.python-version`, `requires-python = ">=3.15"`, Ruff `target-version = "py315"`, the Docker images, the devcontainer and CI must agree. Use modern syntax (`X | None`, built-in generics, `collections.abc`, `StrEnum`, `datetime.UTC`, `zip(..., strict=True)`). The streamlit-cloud branch stays on Python 3.12 with its own floor; when porting a change there, adapt it instead of copying 3.15-only syntax or APIs.
 
 Run the applicable checks and report exact outcomes, skips and blockers.
 

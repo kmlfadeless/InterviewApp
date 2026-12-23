@@ -1,7 +1,7 @@
-from enum import Enum
+from enum import StrEnum
 
 
-class Language(str, Enum):
+class Language(StrEnum):
     """Languages the app can work in. The value is the English name used inside LLM prompts.
 
     The app language drives both the UI texts (`locales/<code>.json`) and everything sent to and
@@ -14,7 +14,7 @@ class Language(str, Enum):
     RUSSIAN = "Russian"
 
     @classmethod
-    def default(cls) -> "Language":
+    def default(cls) -> Language:
         return cls.ENGLISH
 
     @property

@@ -1,5 +1,4 @@
 from dataclasses import dataclass, field
-from typing import Optional
 
 from interview.models.language import Language
 
@@ -18,14 +17,14 @@ class Position:
     MAX_DESCRIPTION_LENGTH = 8000  # pasted by hand; caps what goes into every prompt
 
     name: str = ""
-    description: Optional[str] = None  # job description typed/pasted by the candidate (no link)
-    source_url: Optional[str] = None  # job posting the position was detected from, if any
-    language: Optional[Language] = None  # language `name` and the details are written in (None: typed by hand)
-    posting_language: Optional[str] = None  # original language of the job description, e.g. "German"
+    description: str | None = None  # job description typed/pasted by the candidate (no link)
+    source_url: str | None = None  # job posting the position was detected from, if any
+    language: Language | None = None  # language `name` and the details are written in (None: typed by hand)
+    posting_language: str | None = None  # original language of the job description, e.g. "German"
     # Details extracted from the job posting (empty for a manually entered title)
-    company: Optional[str] = None
-    seniority: Optional[str] = None  # e.g. "Senior", "Junior", "Lead"
-    summary: Optional[str] = None  # one or two sentences about the role
+    company: str | None = None
+    seniority: str | None = None  # e.g. "Senior", "Junior", "Lead"
+    summary: str | None = None  # one or two sentences about the role
     responsibilities: list[str] = field(default_factory=list)
     requirements: list[str] = field(default_factory=list)  # must-have skills and experience
     nice_to_have: list[str] = field(default_factory=list)
@@ -69,7 +68,7 @@ class Position:
             parts += ["Job description as given by the candidate:", "<<<", self.description.strip(), ">>>"]
         return "\n".join(parts)
 
-    def _detail_lines(self) -> list[tuple[str, Optional[str]]]:
+    def _detail_lines(self) -> list[tuple[str, str | None]]:
         return [("Company", self.company), ("Seniority", self.seniority), ("Summary", self.summary)]
 
     def _detail_lists(self) -> list[tuple[str, list[str]]]:

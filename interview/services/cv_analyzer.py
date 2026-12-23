@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from interview.errors import CvAnalysisError, UsageLimitError
 from interview.models.candidate_profile import CandidateProfile, Skill
@@ -28,7 +28,7 @@ class CvAnalyzer:
     MAX_RED_FLAGS = 8
     MAX_TOKENS = 2_000
 
-    def __init__(self, connector: Optional[OpenRouterConnector] = None, instructions_file: Path = INSTRUCTIONS_FILE):
+    def __init__(self, connector: OpenRouterConnector | None = None, instructions_file: Path = INSTRUCTIONS_FILE):
         self.connector = connector or OpenRouterConnector()
         self.instructions_file = instructions_file
 

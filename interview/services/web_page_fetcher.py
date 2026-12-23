@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -133,12 +133,12 @@ class _PageParser(HTMLParser):
         self.text_parts: list[str] = []
         self.json_ld: list[str] = []
         self._skip_depth = 0
-        self._hidden_tag: Optional[str] = None
+        self._hidden_tag: str | None = None
         self._hidden_nesting = 0
         self._in_title = False
         self._in_json_ld = False
 
-    def _is_hidden(self, attrs: dict[str, Optional[str]]) -> bool:
+    def _is_hidden(self, attrs: dict[str, str | None]) -> bool:
         return (
             "hidden" in attrs
             or (attrs.get("aria-hidden") or "").lower() == "true"
@@ -216,7 +216,7 @@ def _job_postings(blocks: list[str]) -> list[dict[str, Any]]:
     for block in blocks:
         try:
             walk(json.loads(block))
-        except (json.JSONDecodeError, ValueError, RecursionError):
+        except json.JSONDecodeError, ValueError, RecursionError:
             continue
     return postings
 
@@ -309,8 +309,8 @@ class WebPageFetcher:
 
     def __init__(
         self,
-        limiter: Optional[FetchLimiter] = None,
-        transport: Optional[Callable[[], httpx.BaseTransport]] = None,
+        limiter: FetchLimiter | None = None,
+        transport: Callable[[], httpx.BaseTransport] | None = None,
     ):
         self.limiter = limiter or LIMITER
         self._transport = transport or (lambda: httpx.HTTPTransport(retries=0, http2=False))
@@ -433,7 +433,7 @@ class WebPageFetcher:
         raise _unavailable("too_many_redirects")
 
     @staticmethod
-    def _checked_target(url: str, required_host: Optional[str]) -> tuple[str, str]:
+    def _checked_target(url: str, required_host: str | None) -> tuple[str, str]:
         """(host, path + query) of a URL that may be requested: https, port 443, no credentials, an allowed host —
         the same one as the first request, so a redirect can't lead anywhere else."""
         parts = urlsplit(url)
@@ -460,7 +460,7 @@ class WebPageFetcher:
         """Resolves `host` once; refuses it unless every address is public. Returns the address to connect to."""
         try:
             infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-        except (socket.gaierror, UnicodeError):
+        except socket.gaierror, UnicodeError:
             raise _unavailable("dns") from None
         addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
         if not addresses or not all(is_public_ip(address) for address in addresses):

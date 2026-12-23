@@ -1,13 +1,13 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import Enum
-from typing import Any, Optional
+from enum import StrEnum
+from typing import Any
 
 from interview.i18n import Message
 
 
-class QuestionCategory(str, Enum):
+class QuestionCategory(StrEnum):
     """What a question checks; the order here is the order they are asked in."""
 
     CV = "cv"  # the experience the candidate's own CV claims
@@ -36,7 +36,7 @@ class QuestionAbstract(ABC):
         self,
         text: str,
         category: QuestionCategory = QuestionCategory.HARD,
-        snippet: Optional[CodeSnippet] = None,
+        snippet: CodeSnippet | None = None,
         reference: Sequence[str] = (),
     ):
         self.text = text.strip()
@@ -56,7 +56,7 @@ class QuestionAbstract(ABC):
         """Short identifier of the expected answer format, e.g. "text"."""
 
     @abstractmethod
-    def validate(self, answer: Any) -> Optional[Message]:
+    def validate(self, answer: Any) -> Message | None:
         """Return a (translatable) error message if `answer` is not acceptable, otherwise None."""
 
     @abstractmethod
@@ -88,13 +88,13 @@ class QuestionText(QuestionAbstract):
         text: str,
         answer: str = "",
         category: QuestionCategory = QuestionCategory.HARD,
-        snippet: Optional[CodeSnippet] = None,
+        snippet: CodeSnippet | None = None,
         reference: Sequence[str] = (),
     ):
         super().__init__(text, category=category, snippet=snippet, reference=reference)
         self.answer = answer
 
-    def validate(self, answer: Any) -> Optional[Message]:
+    def validate(self, answer: Any) -> Message | None:
         if not isinstance(answer, str) or not answer.strip():
             return Message("question.empty_answer")
         return None
@@ -124,9 +124,9 @@ class QuestionChoice(QuestionAbstract):
         options: Sequence[str],
         correct: Sequence[int],
         multiple: bool = False,
-        explanation: Optional[str] = None,
+        explanation: str | None = None,
         category: QuestionCategory = QuestionCategory.HARD,
-        snippet: Optional[CodeSnippet] = None,
+        snippet: CodeSnippet | None = None,
     ):
         super().__init__(text, category=category, snippet=snippet)
         self.options = [str(option).strip() for option in options]
@@ -141,7 +141,7 @@ class QuestionChoice(QuestionAbstract):
             raise ValueError("A single-choice question has exactly one correct option.")
         self.answer: list[int] = []
 
-    def validate(self, answer: Any) -> Optional[Message]:
+    def validate(self, answer: Any) -> Message | None:
         chosen = self.normalize(answer)
         if not chosen or (not self.multiple and len(chosen) != 1):
             return Message("question.no_option")

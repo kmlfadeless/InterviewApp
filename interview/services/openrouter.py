@@ -1,7 +1,7 @@
 import logging
 import os
 import threading
-from typing import Any, Optional
+from typing import Any
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -45,13 +45,13 @@ class OpenRouterConnector:
     FALLBACK_PRICE = (1.0, 5.0)  # USD per million tokens for a model outside `LlmModel` (scripts, tests)
     _slots = threading.BoundedSemaphore(MAX_CONCURRENT)
 
-    def __init__(self, model: str = DEFAULT_MODEL, api_key: Optional[str] = None):
+    def __init__(self, model: str = DEFAULT_MODEL, api_key: str | None = None):
         self.model = model
         self._api_key = api_key or os.getenv("OPENROUTER_API_KEY")
-        self._client: Optional[OpenAI] = None
+        self._client: OpenAI | None = None
         self.zero_data_retention = _env_flag("OPENROUTER_ZDR", True)
         # Spending limit of the current visitor; set by the controller (None: no limit, e.g. in tests and scripts).
-        self.usage: Optional[UsageGuard] = None
+        self.usage: UsageGuard | None = None
 
     @property
     def client(self) -> OpenAI:
@@ -82,7 +82,7 @@ class OpenRouterConnector:
             provider.update(zdr=True, data_collection="deny")
         return {"provider": provider, "reasoning": {"effort": "none"}}
 
-    def complete(self, system: str, user: str, temperature: float = 1.0, max_tokens: Optional[int] = None) -> str:
+    def complete(self, system: str, user: str, temperature: float = 1.0, max_tokens: int | None = None) -> str:
         """Send a system + user message and return the assistant's text. With a `usage` guard the request is refused
         once it could exceed today's limit (`UsageLimitError`), and its actual cost replaces the reservation."""
         max_tokens = max_tokens or self.DEFAULT_MAX_TOKENS
@@ -112,12 +112,12 @@ class OpenRouterConnector:
             self._slots.release()
 
 
-def response_cost(response: Any) -> Optional[float]:
+def response_cost(response: Any) -> float | None:
     """The cost OpenRouter reports for a request, in USD (`usage.cost`), or None when it's missing."""
     cost = getattr(getattr(response, "usage", None), "cost", None)
     if isinstance(cost, bool):
         return None
     try:
         return float(cost) if cost is not None else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None

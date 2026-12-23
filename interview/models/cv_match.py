@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import Optional
 
 from interview.models.language import Language
 
@@ -17,4 +16,4 @@ class CvMatch:
     score: int
     approximate: bool
     language: Language
-    summary: Optional[str] = None
+    summary: str | None = None

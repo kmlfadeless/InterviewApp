@@ -46,7 +46,7 @@ scored locally. More detail for contributors: [CLAUDE.md](CLAUDE.md).
 
 ## Technology stack
 
-- Python 3.15 (`.python-version`; the code stays compatible with Python 3.9 syntax, see "Development checks"),
+- Python 3.15 (`.python-version`, `requires-python`, Ruff's target, the Docker images and CI all agree),
   dependencies locked with [uv](https://docs.astral.sh/uv/) (`uv.lock`).
 - [Streamlit](https://streamlit.io) for the UI, the OpenAI Python SDK pointed at [OpenRouter](https://openrouter.ai)
   for the models, `httpx` for job posting imports, `pypdf` to read CVs and `fpdf2` with bundled DejaVu fonts for the
@@ -161,8 +161,8 @@ uv run --frozen pytest -q         # no network, API key or database needed
 make check                        # the same lint, format and test checks in Linux (Docker)
 ```
 
-Ruff lints and formats Python (120 characters); other hooks validate JSON, YAML and TOML. `requires-python` stays
-`>=3.9`, so the code avoids 3.10+ syntax. Tests use fakes (`tests/conftest.py`), a mocked OpenRouter connector, the
+Ruff lints and formats Python (120 characters, target Python 3.15, so it also enforces current syntax); other hooks
+validate JSON, YAML and TOML. Tests use fakes (`tests/conftest.py`), a mocked OpenRouter connector, the
 fictional demo CV and synthetic PDFs: they never call a paid API, a job board or a database.
 
 ## Secret scanning

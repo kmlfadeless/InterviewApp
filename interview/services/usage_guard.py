@@ -16,12 +16,11 @@ import hmac
 import logging
 import os
 import secrets
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from enum import Enum
-from typing import Callable, Optional
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 
 from openai import APIStatusError
 
@@ -33,7 +32,7 @@ Clock = Callable[[], datetime]
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _env_float(name: str, default: float) -> float:
@@ -62,12 +61,12 @@ class UsageLimits:
     elevated: float = 1.00  # per visitor after a valid access code: in total, not on top of `daily`
     service: float = 1.00  # all visitors together, access-code visitors included
     max_code_attempts: int = 5  # wrong access codes per visitor and day
-    access_code: Optional[str] = None  # never shown; unset = no access code can be entered
+    access_code: str | None = None  # never shown; unset = no access code can be entered
     hash_salt: str = ""  # makes stored visitor hashes useless without the secret
     contact_email: str = "kostiantyn@lozhkin.dev"
 
     @classmethod
-    def from_env(cls) -> "UsageLimits":
+    def from_env(cls) -> UsageLimits:
         return cls(
             daily=_env_float("DAILY_LIMIT_USD", cls.daily),
             elevated=_env_float("ELEVATED_DAILY_LIMIT_USD", cls.elevated),
@@ -78,7 +77,7 @@ class UsageLimits:
         )
 
 
-class AccessCodeResult(str, Enum):
+class AccessCodeResult(StrEnum):
     ACCEPTED = "accepted"
     WRONG = "wrong"
     LOCKED = "locked"  # too many wrong attempts today
@@ -96,7 +95,7 @@ class UsageGuard:
     LOCK_TTL = 600  # seconds: a crashed operation can't block the visitor for longer
     SERVICE = "all"  # visitor key of the app-wide total
 
-    def __init__(self, store, ip_address: Optional[str], limits: Optional[UsageLimits] = None, clock: Clock = _utc_now):
+    def __init__(self, store, ip_address: str | None, limits: UsageLimits | None = None, clock: Clock = _utc_now):
         self.store = store
         self.limits = limits or UsageLimits.from_env()
         self.clock = clock
@@ -113,7 +112,7 @@ class UsageGuard:
     # ---------- keys, all per UTC day ----------
 
     def _now(self) -> datetime:
-        return self.clock().astimezone(timezone.utc)  # the day always changes at 00:00 UTC
+        return self.clock().astimezone(UTC)  # the day always changes at 00:00 UTC
 
     def _day(self) -> str:
         return self._now().date().isoformat()
@@ -121,14 +120,14 @@ class UsageGuard:
     def _expires_at(self) -> datetime:
         """The next UTC midnight plus an hour: today's counters expire then, so old days clean themselves up."""
         now = self._now()
-        midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+        midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
         return midnight + timedelta(hours=1)
 
-    def _ttl(self, expires_at: Optional[datetime] = None) -> int:
+    def _ttl(self, expires_at: datetime | None = None) -> int:
         """Seconds until `expires_at` (default: the end of today's counters), at least one."""
         return max(int(((expires_at or self._expires_at()) - self._now()).total_seconds()), 1)
 
-    def _key(self, kind: str, visitor: Optional[str] = None) -> str:
+    def _key(self, kind: str, visitor: str | None = None) -> str:
         return f"usage:{self._day()}:{kind}:{visitor or self.visitor}"
 
     # ---------- limits ----------
@@ -171,7 +170,7 @@ class UsageGuard:
             raise self._limit_error(elevated)
         return Reservation(amount, (visitor_key, service_key), expires_at)
 
-    def settle(self, reservation: Reservation, cost: Optional[float] = None, error: Optional[Exception] = None) -> None:
+    def settle(self, reservation: Reservation, cost: float | None = None, error: Exception | None = None) -> None:
         """After a request: replace the reservation with the actual cost, on the counters it was charged to. A request
         OpenRouter refused (4xx) is free; after a timeout, a lost connection or a reply without a usable cost the full
         reservation stays charged."""
@@ -190,7 +189,7 @@ class UsageGuard:
             actual = cost
         self._add(actual - reserved, reservation.keys, reservation.expires_at)
 
-    def _add(self, delta: float, keys: Optional[tuple[str, ...]] = None, expires_at: Optional[datetime] = None) -> None:
+    def _add(self, delta: float, keys: tuple[str, ...] | None = None, expires_at: datetime | None = None) -> None:
         """Add `delta` to the visitor's and the app-wide total (default: today's) in one atomic step, never below 0."""
         if abs(delta) < 1e-12:
             return
@@ -203,7 +202,7 @@ class UsageGuard:
     # ---------- one AI operation at a time ----------
 
     @contextmanager
-    def operation(self, session: Optional[str] = None) -> Iterator[None]:
+    def operation(self, session: str | None = None) -> Iterator[None]:
         """Per-visitor lock around one AI operation (which may make several requests, even in parallel).
 
         `session` identifies the browser session. Streamlit's fast reruns start a new run of a session as soon as the

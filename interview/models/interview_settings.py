@@ -1,10 +1,10 @@
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 from interview.models.question import QuestionCategory
 
 
-class AnswerLength(str, Enum):
+class AnswerLength(StrEnum):
     """How much effort a proper answer takes — not the technical difficulty. From least to most:
     SUPER_EASY means no writing at all: every question is answered by choosing from options."""
 

@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from interview.models.candidate_profile import CandidateProfile
 from interview.models.interview_settings import InterviewSettings
@@ -42,7 +42,7 @@ class QuestionGenerator:
     MAX_CODE_LINES = 80
     MAX_REFERENCE_ITEMS = 10
 
-    def __init__(self, connector: Optional[OpenRouterConnector] = None, instructions_file: Path = INSTRUCTIONS_FILE):
+    def __init__(self, connector: OpenRouterConnector | None = None, instructions_file: Path = INSTRUCTIONS_FILE):
         self.connector = connector or OpenRouterConnector()
         self.instructions_file = instructions_file
 
@@ -50,7 +50,7 @@ class QuestionGenerator:
         return render_prompt(self.instructions_file.read_text(encoding="utf-8"), language)
 
     @staticmethod
-    def user_prompt(position: Position, settings: InterviewSettings, profile: Optional[CandidateProfile] = None) -> str:
+    def user_prompt(position: Position, settings: InterviewSettings, profile: CandidateProfile | None = None) -> str:
         counts = settings.counts(has_cv=profile is not None)
         parts = [position.describe()]
         if profile:
@@ -77,8 +77,8 @@ class QuestionGenerator:
         self,
         position: Position,
         language: Language = Language.default(),
-        profile: Optional[CandidateProfile] = None,
-        settings: Optional[InterviewSettings] = None,
+        profile: CandidateProfile | None = None,
+        settings: InterviewSettings | None = None,
     ) -> list[QuestionAbstract]:
         """Questions are always in `language`, even when the position text is in another one. Questions about the CV
         are only generated with a candidate `profile`; the profile also tailors the other questions to the candidate."""
@@ -114,7 +114,7 @@ class QuestionGenerator:
         return result
 
     @classmethod
-    def _question(cls, raw: Any, category: QuestionCategory, choice: bool) -> Optional[QuestionAbstract]:
+    def _question(cls, raw: Any, category: QuestionCategory, choice: bool) -> QuestionAbstract | None:
         """One question object of the reply, or None when it is unusable."""
         if isinstance(raw, str) and not choice and category != QuestionCategory.CODE_REVIEW:
             raw = {"question": raw}  # tolerated: a bare question string
@@ -131,8 +131,8 @@ class QuestionGenerator:
 
     @classmethod
     def _choice(
-        cls, raw: dict[str, Any], text: str, category: QuestionCategory, snippet: Optional[CodeSnippet]
-    ) -> Optional[QuestionChoice]:
+        cls, raw: dict[str, Any], text: str, category: QuestionCategory, snippet: CodeSnippet | None
+    ) -> QuestionChoice | None:
         options = raw.get("options")
         correct = raw.get("correct")
         if not isinstance(options, list) or not isinstance(correct, list):
@@ -157,7 +157,7 @@ class QuestionGenerator:
             return None
 
     @classmethod
-    def _snippet(cls, raw: dict[str, Any]) -> Optional[CodeSnippet]:
+    def _snippet(cls, raw: dict[str, Any]) -> CodeSnippet | None:
         """The code to review: line breaks and indentation kept, trailing blanks and surrounding empty lines dropped."""
         code = raw.get("code")
         if not isinstance(code, str):

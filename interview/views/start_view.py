@@ -237,7 +237,7 @@ def _model_picker(controller: InterviewController) -> None:
     with st.container(key="model_picker"):
         st.subheader(t("start.model_title"), anchor=False)
         st.caption(t("start.model_intro"))
-        for column, model in zip(st.columns(len(LlmModel)), LlmModel):
+        for column, model in zip(st.columns(len(LlmModel)), LlmModel, strict=True):
             chosen = model == state.model
             # Not directly in the column: Streamlit >= 1.66 keeps a button placed there on one row and cuts the label
             # with an ellipsis (`st.button(wrap=None)`), which hides the second line. Nested, the label wraps (all versions).

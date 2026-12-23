@@ -5,7 +5,7 @@ The content is untrusted and the model may answer sloppily, so everything is typ
 
 import json
 import re
-from typing import Any, Optional
+from typing import Any
 
 
 def parse_json_object(reply: str) -> dict[str, Any]:
@@ -18,7 +18,7 @@ def parse_json_object(reply: str) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def clean_text(value: Any, max_length: int) -> Optional[str]:
+def clean_text(value: Any, max_length: int) -> str | None:
     """Single-line string or None; over-long values are dropped (likely garbage), not cut."""
     if not isinstance(value, str):
         return None
@@ -40,12 +40,12 @@ def clean_list(value: Any, max_items: int, max_length: int) -> list[str]:
     return items
 
 
-def parse_score(value: Any, max_score: int) -> Optional[int]:
+def parse_score(value: Any, max_score: int) -> int | None:
     """Round and clamp a numeric score; reject booleans and non-finite values."""
     if isinstance(value, bool):
         return None
     try:
         score = round(float(value))
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         return None
     return min(max(score, 0), max_score)

@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 LOCALES_DIR = Path(__file__).resolve().parents[1] / "locales"
 FALLBACK_CODE = "en"
@@ -35,7 +35,7 @@ def _strings(code: str) -> dict[str, str]:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
-def translate(language: Any, key: Union[str, Message], **params: Any) -> str:
+def translate(language: Any, key: str | Message, **params: Any) -> str:
     """`language` is a `Language` (anything with `.code`) or a code like "de".
     Falls back to English, then to the key itself, so a missing string never crashes the UI."""
     if isinstance(key, Message):

@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from interview.errors import SummaryError, UsageLimitError
 from interview.models.candidate_profile import CandidateProfile
@@ -36,7 +36,7 @@ class InterviewSummarizer:
     MAX_ITEMS = 5
     MAX_OTHER_POSITIONS = 3
 
-    def __init__(self, connector: Optional[OpenRouterConnector] = None, instructions_file: Path = INSTRUCTIONS_FILE):
+    def __init__(self, connector: OpenRouterConnector | None = None, instructions_file: Path = INSTRUCTIONS_FILE):
         self.connector = connector or OpenRouterConnector()
         self.instructions_file = instructions_file
 
@@ -52,9 +52,9 @@ class InterviewSummarizer:
         result: InterviewResult,
         position: Position,
         language: Language = Language.default(),
-        profile: Optional[CandidateProfile] = None,
+        profile: CandidateProfile | None = None,
         answer_length: AnswerLength = AnswerLength.STANDARD,
-    ) -> Optional[InterviewSummary]:
+    ) -> InterviewSummary | None:
         evaluations = self.summarizable(result)
         if not evaluations:
             return None
@@ -82,7 +82,7 @@ class InterviewSummarizer:
         cls,
         evaluations: list[Evaluation],
         position: Position,
-        profile: Optional[CandidateProfile] = None,
+        profile: CandidateProfile | None = None,
         answer_length: AnswerLength = AnswerLength.STANDARD,
     ) -> str:
         parts = ["Summarise this practice job interview for the candidate.", position.describe()]
@@ -107,7 +107,7 @@ class InterviewSummarizer:
 
     # ---------- parsing ----------
 
-    def _parse(self, reply: str, language: Language, profile: Optional[CandidateProfile]) -> Optional[InterviewSummary]:
+    def _parse(self, reply: str, language: Language, profile: CandidateProfile | None) -> InterviewSummary | None:
         """None when the reply has no overview (then the call is retried). The CV comparison is kept only with a CV."""
         data = parse_json_object(reply)
         overview = _text(data.get("overview"), self.MAX_OVERVIEW_LENGTH)
@@ -146,7 +146,7 @@ def _cut(text: str, max_length: int) -> str:
     return text if len(text) <= max_length else text[: max_length - 1].rstrip() + "…"
 
 
-def _text(value: Any, max_length: int) -> Optional[str]:
+def _text(value: Any, max_length: int) -> str | None:
     """Stripped string (line breaks kept) or None; over-long text is cut with an ellipsis."""
     if not isinstance(value, str) or not value.strip():
         return None

@@ -7,7 +7,7 @@ Russian anti-war opposition, which has no emoji. Each button keeps the language'
 marked by a thick ring (shape, not colour) and "selected" in its accessible name.
 """
 
-from typing import Callable
+from collections.abc import Callable
 from urllib.parse import quote
 
 import streamlit as st

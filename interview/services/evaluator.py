@@ -1,7 +1,7 @@
 import random
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from interview.i18n import translate
 from interview.models.candidate_profile import CandidateProfile
@@ -42,9 +42,9 @@ class AnswerEvaluator:
 
     def __init__(
         self,
-        connector: Optional[OpenRouterConnector] = None,
+        connector: OpenRouterConnector | None = None,
         instructions_file: Path = INSTRUCTIONS_FILE,
-        rng: Optional[random.Random] = None,
+        rng: random.Random | None = None,
     ):
         self.connector = connector or OpenRouterConnector()
         self.instructions_file = instructions_file
@@ -57,7 +57,7 @@ class AnswerEvaluator:
         question: QuestionAbstract,
         position: Position,
         language: Language = Language.default(),
-        profile: Optional[CandidateProfile] = None,
+        profile: CandidateProfile | None = None,
         answer_length: AnswerLength = AnswerLength.STANDARD,
     ) -> Evaluation:
         language = Language(language)
@@ -87,7 +87,7 @@ class AnswerEvaluator:
         questions: list[QuestionAbstract],
         position: Position,
         language: Language = Language.default(),
-        profile: Optional[CandidateProfile] = None,
+        profile: CandidateProfile | None = None,
         answer_length: AnswerLength = AnswerLength.STANDARD,
     ) -> InterviewResult:
         if not questions:
@@ -119,7 +119,7 @@ class AnswerEvaluator:
     def user_prompt(
         question: QuestionAbstract,
         position: Position,
-        profile: Optional[CandidateProfile] = None,
+        profile: CandidateProfile | None = None,
         answer_length: AnswerLength = AnswerLength.STANDARD,
     ) -> str:
         parts = [position.describe()]
@@ -147,7 +147,7 @@ class AnswerEvaluator:
 
     # ---------- parsing ----------
 
-    def _parse(self, question: QuestionAbstract, reply: str) -> Optional[Evaluation]:
+    def _parse(self, question: QuestionAbstract, reply: str) -> Evaluation | None:
         """None when the reply has no usable score or explanation (then the call is retried)."""
         data = parse_json_object(reply)
         score = parse_score(data.get("score"), Evaluation.MAX_SCORE)
@@ -191,7 +191,7 @@ def describe_kind(question: QuestionAbstract) -> str:
     return _KINDS[question.category]
 
 
-def _text(value: Any, max_length: int) -> Optional[str]:
+def _text(value: Any, max_length: int) -> str | None:
     """Stripped string (line breaks kept) or None; over-long text is cut with an ellipsis."""
     if not isinstance(value, str) or not value.strip():
         return None

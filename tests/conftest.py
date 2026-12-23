@@ -1,7 +1,5 @@
 """Shared fakes: no test touches the network or the real OpenRouter API."""
 
-from typing import Optional
-
 import pytest
 
 from interview.errors import CvMatchError
@@ -26,7 +24,7 @@ from interview.models import (
 class FakeConnector:
     """Stands in for `OpenRouterConnector`: records calls, returns a canned reply (or raises)."""
 
-    def __init__(self, reply: str = "", error: Optional[Exception] = None):
+    def __init__(self, reply: str = "", error: Exception | None = None):
         self.reply = reply
         self.error = error
         self.calls: list[dict] = []
@@ -43,7 +41,7 @@ class FakeGenerator:
     "CV question 1?"… about the CV first, then "Question 1?"… (hard skills, code review, soft skills). Code-review
     questions come with code; in the super-easy mode every question is a single-choice question (option "A" right)."""
 
-    def __init__(self, error: Optional[Exception] = None):
+    def __init__(self, error: Exception | None = None):
         self.error = error
         self.calls: list[tuple] = []
 
@@ -51,8 +49,8 @@ class FakeGenerator:
         self,
         position: Position,
         language: Language = Language.default(),
-        profile: Optional[CandidateProfile] = None,
-        settings: Optional[InterviewSettings] = None,
+        profile: CandidateProfile | None = None,
+        settings: InterviewSettings | None = None,
     ):
         self.calls.append((position, language, profile, settings))
         if self.error:
@@ -87,7 +85,7 @@ class FakeEvaluator:
         questions,
         position: Position,
         language: Language = Language.default(),
-        profile: Optional[CandidateProfile] = None,
+        profile: CandidateProfile | None = None,
         answer_length: AnswerLength = AnswerLength.STANDARD,
     ) -> InterviewResult:
         self.calls.append((list(questions), position, language, profile, answer_length))
@@ -97,7 +95,7 @@ class FakeEvaluator:
 class FakeSummarizer:
     """Stands in for `InterviewSummarizer`: returns a summary in the requested language (or raises) and records calls."""
 
-    def __init__(self, error: Optional[Exception] = None):
+    def __init__(self, error: Exception | None = None):
         self.error = error
         self.calls: list[tuple] = []
 
@@ -106,7 +104,7 @@ class FakeSummarizer:
         result: InterviewResult,
         position: Position,
         language: Language = Language.default(),
-        profile: Optional[CandidateProfile] = None,
+        profile: CandidateProfile | None = None,
         answer_length: AnswerLength = AnswerLength.STANDARD,
     ) -> InterviewSummary:
         self.calls.append((result, position, language, profile, answer_length))
@@ -118,7 +116,7 @@ class FakeSummarizer:
 class FakeCvMatcher:
     """Stands in for `CvMatcher`: returns `score` (approximate unless the position has posting details) or raises."""
 
-    def __init__(self, score: int = 70, error: Optional[CvMatchError] = None):
+    def __init__(self, score: int = 70, error: CvMatchError | None = None):
         self.score = score
         self.error = error
         self.calls: list[tuple] = []
@@ -138,7 +136,7 @@ class FakeCvMatcher:
 class FakeDetector:
     """Stands in for `PositionDetector`: returns `position` (in the requested language) or raises."""
 
-    def __init__(self, position: Optional[Position] = None, error: Optional[Exception] = None):
+    def __init__(self, position: Position | None = None, error: Exception | None = None):
         self.position = position
         self.error = error
         self.calls: list[tuple] = []
@@ -157,7 +155,7 @@ class FakeDetector:
 class FakeCvAnalyzer:
     """Stands in for `CvAnalyzer`: returns a profile (in the requested language) or raises."""
 
-    def __init__(self, error: Optional[Exception] = None):
+    def __init__(self, error: Exception | None = None):
         self.error = error
         self.calls: list[tuple] = []
 

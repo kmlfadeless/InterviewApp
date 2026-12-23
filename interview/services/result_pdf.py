@@ -6,9 +6,10 @@ candidate's answers — is written as plain text, never interpreted as markup.
 """
 
 import colorsys
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 from fpdf import FPDF
 from fpdf.enums import WrapMode, XPos, YPos
@@ -31,7 +32,7 @@ UNEVALUATED = (156, 163, 175)
 LINE = 5.2  # mm per line of body text
 
 
-def _score_color(score: Optional[int]) -> tuple[int, int, int]:
+def _score_color(score: int | None) -> tuple[int, int, int]:
     """Red (0) through yellow (5) to green (10), like the boxes on the results page; grey when not evaluated."""
     if score is None:
         return UNEVALUATED
@@ -155,10 +156,10 @@ def _summary(pdf: _ResultPdf, summary: InterviewSummary, t: Translate) -> None:
 
 def build_result_pdf(
     result: InterviewResult,
-    summary: Optional[InterviewSummary],
+    summary: InterviewSummary | None,
     position_title: str,
     translate: Translate,
-    today: Optional[date] = None,
+    today: date | None = None,
 ) -> bytes:
     """The results page as a PDF: overall score, the summary (when there is one), then every question with the
     answer and its evaluation."""

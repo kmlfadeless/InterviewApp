@@ -4,9 +4,9 @@ import threading
 from collections.abc import Iterator, MutableMapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any
 
 from interview.errors import CvAnalysisError, CvMatchError, PositionDetectionError, SummaryError, UsageLimitError
 from interview.i18n import Message, translate
@@ -35,7 +35,7 @@ DEMO_CV_FILE = Path(__file__).resolve().parents[1] / "assets" / "demo_cv.pdf"
 DEMO_CV_NAME = "demo_cv.pdf"
 
 
-class Stage(str, Enum):
+class Stage(StrEnum):
     START = "start"
     LOADING = "loading"
     QUESTION = "question"
@@ -52,40 +52,40 @@ class AppState:
     position: Position = field(default_factory=Position)
     settings: InterviewSettings = field(default_factory=InterviewSettings)  # question counts and answer length
     model: LlmModel = field(default_factory=LlmModel.default)  # the LLM every call goes to
-    interviewer: Optional[Interviewer] = None
-    result: Optional[InterviewResult] = None
+    interviewer: Interviewer | None = None
+    result: InterviewResult | None = None
     # Overall feedback on the results page, written after the evaluation (`summary_pending` → `summarize()`)
-    summary: Optional[InterviewSummary] = None
-    summary_error: Optional[Message] = None
+    summary: InterviewSummary | None = None
+    summary_error: Message | None = None
     summary_pending: bool = False
     # Spending limit: shown on the start and results pages after an AI step was refused because of it
-    usage_notice: Optional[Message] = None
+    usage_notice: Message | None = None
     offer_access_code: bool = False  # an access code could raise today's limit
-    access_code_feedback: Optional[Message] = None  # answer to the last access code entered
-    error: Optional[Message] = None  # shown on the start page (e.g. API failure)
+    access_code_feedback: Message | None = None  # answer to the last access code entered
+    error: Message | None = None  # shown on the start page (e.g. API failure)
     # Job-posting link on the start page
     job_url: str = ""
-    detected_position: Optional[Position] = None  # detected from the link; set => title field is locked
-    url_error: Optional[Message] = None
+    detected_position: Position | None = None  # detected from the link; set => title field is locked
+    url_error: Message | None = None
     detection_pending: bool = False  # a link was submitted; the view runs `detect_position()` next
-    notice: Optional[Message] = None  # one-off message for the question page (e.g. empty answer)
+    notice: Message | None = None  # one-off message for the question page (e.g. empty answer)
     # Optional CV (PDF) on the start page
     # The candidate's consent to send their own CV to the AI providers (checkbox above the uploader). Without it the
     # uploader is disabled; withdrawing it drops the CV and its analysis. The bundled demo CV needs no consent.
     cv_consent: bool = False
     cv_demo: bool = False  # the CV is the bundled fictional demo CV
     cv_name: str = ""  # file name as uploaded
-    cv_data: Optional[bytes] = None  # kept to analyse it again after a language switch
-    candidate_profile: Optional[CandidateProfile] = None  # set => the CV was analysed successfully
-    cv_error: Optional[Message] = None
+    cv_data: bytes | None = None  # kept to analyse it again after a language switch
+    candidate_profile: CandidateProfile | None = None  # set => the CV was analysed successfully
+    cv_error: Message | None = None
     cv_pending: bool = False  # a CV was uploaded; the view runs `analyze_cv()` next
     # How well the CV matches the position (start page); computed for `cv_match_for`
-    cv_match: Optional[CvMatch] = None
-    cv_match_error: Optional[Message] = None
-    cv_match_for: Optional[str] = None  # key of the position + language the match (or its error) is for
+    cv_match: CvMatch | None = None
+    cv_match_error: Message | None = None
+    cv_match_for: str | None = None  # key of the position + language the match (or its error) is for
 
     @property
-    def detected_title(self) -> Optional[str]:
+    def detected_title(self) -> str | None:
         return self.detected_position.name if self.detected_position else None
 
 
@@ -145,13 +145,13 @@ class InterviewController:
     def __init__(
         self,
         store: MutableMapping[str, Any],
-        generator: Optional[QuestionGenerator] = None,
-        evaluator: Optional[AnswerEvaluator] = None,
-        detector: Optional[PositionDetector] = None,
-        cv_analyzer: Optional[CvAnalyzer] = None,
-        cv_matcher: Optional[CvMatcher] = None,
-        summarizer: Optional[InterviewSummarizer] = None,
-        usage: Optional[UsageGuard] = None,
+        generator: QuestionGenerator | None = None,
+        evaluator: AnswerEvaluator | None = None,
+        detector: PositionDetector | None = None,
+        cv_analyzer: CvAnalyzer | None = None,
+        cv_matcher: CvMatcher | None = None,
+        summarizer: InterviewSummarizer | None = None,
+        usage: UsageGuard | None = None,
     ):
         self._store = store
         self.generator = generator or QuestionGenerator()
@@ -186,7 +186,7 @@ class InterviewController:
         """Questions the interview will have with the current settings; those about the CV only if one was analysed."""
         return self.state.settings.total(has_cv=self.state.candidate_profile is not None)
 
-    def t(self, key: Union[str, Message], **params: Any) -> str:
+    def t(self, key: str | Message, **params: Any) -> str:
         """UI text in the current app language (a locale key or a `Message`)."""
         return translate(self.state.language, key, **params)
 
@@ -195,7 +195,7 @@ class InterviewController:
         """Only before the interview starts: questions are generated in the chosen language."""
         return self.state.stage == Stage.START
 
-    def pop_notice(self) -> Optional[Message]:
+    def pop_notice(self) -> Message | None:
         notice, self.state.notice = self.state.notice, None
         return notice
 
@@ -251,7 +251,7 @@ class InterviewController:
 
     # ---------- CV ----------
 
-    def submit_cv(self, name: str, data: Optional[bytes], demo: bool = False) -> None:
+    def submit_cv(self, name: str, data: bytes | None, demo: bool = False) -> None:
         """A CV file was uploaded (or removed: `data` None). Analysis runs in `analyze_cv()` so the view can show progress.
         The view only offers the uploader after the candidate's consent (`set_cv_consent`); `demo` marks the bundled CV.
         A real CV without that consent is refused here too: nothing of it is kept."""
@@ -320,7 +320,7 @@ class InterviewController:
         text = (description or "").strip()[: Position.MAX_DESCRIPTION_LENGTH].strip()
         return Position(name=position_name or "", description=text or None)
 
-    def match_target(self, position_name: str, description: str = "") -> Optional[Position]:
+    def match_target(self, position_name: str, description: str = "") -> Position | None:
         """The position the CV is compared to: the one detected from the link (precise), else the typed title with
         its typed description (approximate without one), else None — with no title there is nothing to compare to."""
         if self.state.detected_position:
@@ -366,14 +366,14 @@ class InterviewController:
             if current():
                 state.cv_match_error = exc.message
 
-    def current_cv_match(self, position_name: str, description: str = "") -> Optional[CvMatch]:
+    def current_cv_match(self, position_name: str, description: str = "") -> CvMatch | None:
         """The match for the current CV and position, or None (no CV/position, or not computed for it yet)."""
         target = self.match_target(position_name, description)
         if target and self.state.cv_match_for == self._match_key(target):
             return self.state.cv_match
         return None
 
-    def current_cv_match_error(self, position_name: str, description: str = "") -> Optional[Message]:
+    def current_cv_match_error(self, position_name: str, description: str = "") -> Message | None:
         target = self.match_target(position_name, description)
         if target and self.state.cv_match_for == self._match_key(target):
             return self.state.cv_match_error
@@ -485,7 +485,7 @@ class InterviewController:
         """Run again what the limit stopped (the views pick up the pending flags behind their loading overlays)."""
         state = self.state
 
-        def refused(message: Optional[Message]) -> bool:
+        def refused(message: Message | None) -> bool:
             return bool(message and message.key.startswith("usage."))
 
         if refused(state.url_error) and state.job_url:
@@ -626,7 +626,7 @@ class InterviewController:
             self._refused(exc)
             fresh = [Evaluation(questions[i], None, translate(state.language, "evaluation.failed")) for i in todo]
         evaluations = list(previous)
-        for i, evaluation in zip(todo, fresh):
+        for i, evaluation in zip(todo, fresh, strict=True):
             evaluations[i] = evaluation
         state.result = InterviewResult(evaluations)
         if len(state.result.evaluated) < len(evaluations):
@@ -677,7 +677,7 @@ class InterviewController:
         position = self.state.position
         return self.t("position.general") if position.is_general else position.title
 
-    def result_pdf(self) -> Optional[bytes]:
+    def result_pdf(self) -> bytes | None:
         """The results (scores, evaluations and the summary if written) as a PDF in the app language; None before
         the results exist."""
         state = self.state

@@ -6,13 +6,14 @@ every LLM-produced text is HTML-escaped.
 """
 
 import html
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 from interview.models import Evaluation
 
 Translate = Callable[..., str]  # (key, **params) -> text
 
-UNEVALUATED_HUE: Optional[float] = None  # grey box for answers that could not be evaluated
+UNEVALUATED_HUE: float | None = None  # grey box for answers that could not be evaluated
 
 CSS = """
 <style>
@@ -32,7 +33,7 @@ CSS = """
 """
 
 
-def score_hue(score: Optional[int]) -> Optional[float]:
+def score_hue(score: int | None) -> float | None:
     """HSL hue for a 0..MAX_SCORE score: 0 = red, 60 = yellow, 120 = green; None when not evaluated."""
     if score is None:
         return UNEVALUATED_HUE
@@ -40,7 +41,7 @@ def score_hue(score: Optional[int]) -> Optional[float]:
     return round(120 * share, 1)
 
 
-def _colors(hue: Optional[float]) -> str:
+def _colors(hue: float | None) -> str:
     if hue is None:
         return "background:#f3f4f6;border-color:#9ca3af;"
     return f"background:hsl({hue:g},85%,94%);border-color:hsl({hue:g},70%,40%);"

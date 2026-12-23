@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from interview.errors import (
     AmbiguousPositionError,
@@ -35,8 +35,8 @@ class PositionDetector:
 
     def __init__(
         self,
-        connector: Optional[OpenRouterConnector] = None,
-        fetcher: Optional[WebPageFetcher] = None,
+        connector: OpenRouterConnector | None = None,
+        fetcher: WebPageFetcher | None = None,
         instructions_file: Path = INSTRUCTIONS_FILE,
     ):
         self.connector = connector or OpenRouterConnector()

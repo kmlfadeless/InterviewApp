@@ -1,5 +1,4 @@
 from dataclasses import dataclass, field
-from typing import Optional
 
 from interview.models.question import QuestionAbstract
 
@@ -19,10 +18,10 @@ class Evaluation:
     MAX_SCORE = 10  # class constant (not a dataclass field)
 
     question: QuestionAbstract
-    score: Optional[int]  # 0 (very bad) .. 10 (excellent); None: the answer could not be evaluated
+    score: int | None  # 0 (very bad) .. 10 (excellent); None: the answer could not be evaluated
     comment: str  # explanation of the score
     mistakes: list[Mistake] = field(default_factory=list)
-    expected_answer: Optional[str] = None  # what a proper answer would contain, for weak/incomplete answers
+    expected_answer: str | None = None  # what a proper answer would contain, for weak/incomplete answers
 
     @property
     def is_evaluated(self) -> bool:
@@ -48,6 +47,6 @@ class InterviewResult:
         return Evaluation.MAX_SCORE * len(self.evaluated)
 
     @property
-    def percent(self) -> Optional[int]:
+    def percent(self) -> int | None:
         """Overall score on a 0–100 scale, or None when nothing was evaluated."""
         return round(100 * self.total / self.max_total) if self.max_total else None

@@ -6,7 +6,6 @@ and renders the view for the current stage.
 
 import ipaddress
 import os
-from typing import Optional
 
 import streamlit as st
 
@@ -42,7 +41,7 @@ def usage_store():
     return default_usage_store()
 
 
-def visitor_ip() -> Optional[str]:
+def visitor_ip() -> str | None:
     """The visitor's IP. Behind the server's nginx (the only way to reach the container) the TCP peer is the proxy, so
     `TRUSTED_PROXY_IP_HEADER` names the header nginx always overwrites with the real client address (X-Real-IP).
     Never set it where clients can reach Streamlit directly: they could then choose their own budget."""

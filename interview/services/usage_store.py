@@ -13,8 +13,8 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from interview.errors import UsageUnavailableError
 
@@ -31,7 +31,7 @@ class MemoryUsageStore:
         self._data: dict[str, tuple[str, float]] = {}  # key -> (value, expires at, time.monotonic())
         self._lock = threading.Lock()
 
-    def _get(self, key: str) -> Optional[str]:
+    def _get(self, key: str) -> str | None:
         item = self._data.get(key)
         if item and item[1] <= time.monotonic():
             del self._data[key]
@@ -41,7 +41,7 @@ class MemoryUsageStore:
     def _put(self, key: str, value: Any, ttl: int) -> None:
         self._data[key] = (str(value), time.monotonic() + ttl)
 
-    def mget(self, keys: list[str]) -> list[Optional[str]]:
+    def mget(self, keys: list[str]) -> list[str | None]:
         with self._lock:
             return [self._get(key) for key in keys]
 
@@ -51,7 +51,7 @@ class MemoryUsageStore:
             for key in keys:
                 self._put(key, max(float(self._get(key) or 0) + delta, 0.0), ttl)
 
-    def add_within(self, limits: list[tuple[str, float]], amount: float, ttl: int) -> Optional[str]:
+    def add_within(self, limits: list[tuple[str, float]], amount: float, ttl: int) -> str | None:
         """Atomically add `amount` to every key if each stays within its limit; else change nothing and return the
         first key whose limit it would exceed."""
         with self._lock:
@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS usage_kv (
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)  # DATETIME columns hold UTC, naive
+    return datetime.now(UTC).replace(tzinfo=None, microsecond=0)  # DATETIME columns hold UTC, naive
 
 
 class MariaDbUsageStore:
@@ -184,7 +184,7 @@ class MariaDbUsageStore:
                 cursor.execute("DELETE FROM usage_kv WHERE expires_at <= %s", (_utc_now(),))
 
     @contextmanager
-    def _locked(self, keys: list[str]) -> Iterator[tuple[Any, dict[str, Optional[str]]]]:
+    def _locked(self, keys: list[str]) -> Iterator[tuple[Any, dict[str, str | None]]]:
         """Lock `keys` (creating expired placeholders for missing ones) and yield the cursor and their live values."""
         self._setup()
         keys = sorted(set(keys))  # one lock order everywhere: no deadlocks between our own transactions
@@ -206,7 +206,7 @@ class MariaDbUsageStore:
 
     # ---------- the store interface (see MemoryUsageStore) ----------
 
-    def mget(self, keys: list[str]) -> list[Optional[str]]:
+    def mget(self, keys: list[str]) -> list[str | None]:
         self._setup()
         with self._transaction() as cursor:
             placeholders = ", ".join(["%s"] * len(keys))
@@ -221,7 +221,7 @@ class MariaDbUsageStore:
             for key in keys:
                 self._write(cursor, key, repr(max(float(values[key] or 0) + delta, 0.0)), ttl)
 
-    def add_within(self, limits: list[tuple[str, float]], amount: float, ttl: int) -> Optional[str]:
+    def add_within(self, limits: list[tuple[str, float]], amount: float, ttl: int) -> str | None:
         with self._locked([key for key, _ in limits]) as (cursor, values):
             for key, limit in limits:
                 if float(values[key] or 0) + amount > limit + EPSILON:

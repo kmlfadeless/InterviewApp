@@ -7,7 +7,6 @@ tracking parameters and anything else in the pasted text never travel further.
 
 import re
 from dataclasses import dataclass
-from typing import Optional
 from urllib.parse import urlsplit
 
 from interview.errors import InvalidJobUrlError, UnsupportedJobBoardError
@@ -25,7 +24,7 @@ class JobBoard:
     key: str
     name: str
     hosts: tuple[str, ...]
-    path: "re.Pattern[str]"  # the whole path of one posting; groups `board` and `id`
+    path: re.Pattern[str]  # the whole path of one posting; groups `board` and `id`
     canonical: str  # format string with {host}, {board}, {id}
 
 
@@ -73,7 +72,7 @@ class JobUrl:
     board_name: str  # the company's board token
 
     @classmethod
-    def parse(cls, raw: Optional[str]) -> "JobUrl":
+    def parse(cls, raw: str | None) -> JobUrl:
         text = (raw or "").strip()
         if not text:
             raise InvalidJobUrlError("error.url_empty")

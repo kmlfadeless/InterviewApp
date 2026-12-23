@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Optional
 
 from interview.errors import CvMatchError, UsageLimitError
 from interview.models.candidate_profile import CandidateProfile
@@ -24,7 +23,7 @@ class CvMatcher:
     MAX_SUMMARY_LENGTH = 600
     MAX_TOKENS = 800
 
-    def __init__(self, connector: Optional[OpenRouterConnector] = None, instructions_file: Path = INSTRUCTIONS_FILE):
+    def __init__(self, connector: OpenRouterConnector | None = None, instructions_file: Path = INSTRUCTIONS_FILE):
         self.connector = connector or OpenRouterConnector()
         self.instructions_file = instructions_file
 

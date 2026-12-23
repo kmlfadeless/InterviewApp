@@ -1,5 +1,4 @@
 from dataclasses import dataclass, field
-from typing import Optional
 
 from interview.models.language import Language
 
@@ -24,6 +23,6 @@ class InterviewSummary:
     overview: str  # a few sentences on how the interview went overall
     strengths: list[str] = field(default_factory=list)
     problems: list[Advice] = field(default_factory=list)  # recurring problems in the answers + how to close each gap
-    fit: Optional[str] = None  # the experience from the CV compared with what the position needs
+    fit: str | None = None  # the experience from the CV compared with what the position needs
     fit_improvements: list[str] = field(default_factory=list)  # what would make the candidate a better fit
     other_positions: list[Advice] = field(default_factory=list)  # positions that suit the background better
