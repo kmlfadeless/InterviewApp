@@ -167,7 +167,7 @@
   "usage.human_check": "Bitte schließen Sie zuerst die Sicherheitsprüfung oben auf der Seite ab.",
   "human_check.rejected": "Die Sicherheitsprüfung war nicht erfolgreich. Bitte versuchen Sie es erneut.",
   "human_check.unavailable": "Die Sicherheitsprüfung kann gerade nicht bestätigt werden. Bitte versuchen Sie es gleich noch einmal.",
-  "human_check.widget_error": "Die Sicherheitsprüfung konnte nicht geladen werden. Bitte laden Sie die Seite neu; Inhaltsblocker können sie verhindern.",
+  "human_check.widget_error": "Die Sicherheitsprüfung konnte nicht abgeschlossen werden. Bitte laden Sie die Seite neu und versuchen Sie es erneut; auch Inhaltsblocker können sie verhindern.",
   "human_check.reload": "Die Sicherheitsprüfung ist mehrmals fehlgeschlagen. Bitte laden Sie die Seite neu, um es erneut zu versuchen.",
   "human_check.notice": "Bevor die KI-Funktionen genutzt werden können, prüft Cloudflare Turnstile, dass Sie kein Bot sind (Cloudflare, USA; [Datenschutzerklärung]({privacy})).",
   "usage.panel_title": "Tägliches KI-Limit erreicht",

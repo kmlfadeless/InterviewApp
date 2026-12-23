@@ -167,7 +167,7 @@
   "usage.human_check": "Please complete the security check at the top of the page first.",
   "human_check.rejected": "The security check didn't succeed. Please try again.",
   "human_check.unavailable": "The security check can't be confirmed right now. Please try again in a moment.",
-  "human_check.widget_error": "The security check couldn't be loaded. Please reload the page; content blockers can prevent it.",
+  "human_check.widget_error": "The security check couldn't be completed. Please reload the page and try again; content blockers can also prevent it.",
   "human_check.reload": "The security check failed several times. Please reload the page to try again.",
   "human_check.notice": "Before the AI features can be used, Cloudflare Turnstile checks that you're not a bot (Cloudflare, USA; [privacy notice]({privacy})).",
   "usage.panel_title": "Daily AI limit reached",
