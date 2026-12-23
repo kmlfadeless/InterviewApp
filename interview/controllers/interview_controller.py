@@ -12,6 +12,7 @@ from interview.errors import (
     CvAnalysisError,
     CvMatchError,
     EvaluationRefusedError,
+    HumanCheckRequiredError,
     PositionDetectionError,
     SummaryError,
     UsageLimitError,
@@ -33,6 +34,7 @@ from interview.services.interview_summarizer import InterviewSummarizer
 from interview.services.position_detector import PositionDetector
 from interview.services.question_generator import QuestionGenerator
 from interview.services.result_pdf import build_result_pdf
+from interview.services.turnstile import TurnstileVerifier, Verification
 from interview.services.usage_guard import AccessCodeResult, UsageGuard
 
 log = logging.getLogger(__name__)
@@ -69,6 +71,10 @@ class AppState:
     usage_notice: Message | None = None
     offer_access_code: bool = False  # an access code could raise today's limit
     access_code_feedback: Message | None = None  # answer to the last access code entered
+    # Bot check (Cloudflare Turnstile, start page): no AI step runs before the session has passed it once
+    human_verified: bool = False
+    human_check_error: Message | None = None
+    human_check_attempt: int = 0  # raised after a failed token: the widget resets and issues a new one
     error: Message | None = None  # shown on the start page (e.g. API failure)
     # Job-posting link on the start page
     job_url: str = ""
@@ -159,6 +165,7 @@ class InterviewController:
         cv_matcher: CvMatcher | None = None,
         summarizer: InterviewSummarizer | None = None,
         usage: UsageGuard | None = None,
+        human_check: TurnstileVerifier | None = None,
     ):
         self._store = store
         self.generator = generator or QuestionGenerator()
@@ -168,6 +175,7 @@ class InterviewController:
         self.cv_matcher = cv_matcher or CvMatcher()
         self.summarizer = summarizer or InterviewSummarizer()
         self.usage = usage  # the visitor's spending limit (None: unlimited, e.g. in tests)
+        self.human_check = human_check  # the bot check (None: off, e.g. locally and in tests)
         if self.STATE_KEY not in store:
             store[self.STATE_KEY] = AppState()
         if self.SESSION_KEY not in store:
@@ -341,8 +349,8 @@ class InterviewController:
     def needs_cv_match(self, position_name: str, description: str = "") -> bool:
         """True when a CV is analysed and there is a position it hasn't been matched against yet."""
         target = self.match_target(position_name, description)
-        if not (self.state.candidate_profile and target):
-            return False
+        if not (self.state.candidate_profile and target) or self.needs_human_check:
+            return False  # after the bot check the match runs by itself
         key = self._match_key(target)
         # Also while an earlier run of this session is matching: `match_cv` then waits for its result.
         return self.state.cv_match_for != key or self._steps.is_running(f"match|{key}")
@@ -431,7 +439,10 @@ class InterviewController:
     @contextmanager
     def _ai_operation(self, step: str) -> Iterator[None]:
         """Around every slow AI step: one at a time per visitor (`BusyError` otherwise). The limit itself is checked
-        before every request, so a step with several requests runs until the limit is reached."""
+        before every request, so a step with several requests runs until the limit is reached. Nothing runs before the
+        session has passed the bot check (`HumanCheckRequiredError`, resumed by `verify_human`)."""
+        if self.needs_human_check:
+            raise HumanCheckRequiredError(self.HUMAN_CHECK_KEY)
         with self._steps.once(step) as first:
             if not first:
                 raise _StepJoined  # an earlier run of this session did this very step and stored the result
@@ -441,6 +452,43 @@ class InterviewController:
             with self.usage.operation(self._session):  # runs of this session take over; other tabs are refused
                 yield
             self.state.usage_notice, self.state.offer_access_code = None, False  # it worked: an old notice is stale
+
+    # ---------- bot check ----------
+
+    HUMAN_CHECK_KEY = "usage.human_check"  # a `usage.` key: the steps it refused are resumed like limit refusals
+    MAX_HUMAN_CHECK_ATTEMPTS = 3  # failed tokens per session; then no new widget (a reload starts a new session)
+
+    @property
+    def human_check_exhausted(self) -> bool:
+        """Too many failed tokens in this session: the widget isn't offered again (no endless Siteverify requests)."""
+        return self.state.human_check_attempt >= self.MAX_HUMAN_CHECK_ATTEMPTS
+
+    @property
+    def needs_human_check(self) -> bool:
+        """The bot check is on and this session hasn't passed it yet (the start page shows the widget)."""
+        return self.human_check is not None and not self.state.human_verified
+
+    def verify_human(self, token: str) -> None:
+        """A token from the Turnstile widget: redeemed once at Cloudflare. On success the session may use the AI and the
+        steps refused for the missing check run again; otherwise the widget issues a new token."""
+        if not self.needs_human_check or self.human_check_exhausted:
+            return
+        state = self.state
+        result = self.human_check.verify(token)
+        if result == Verification.PASSED:
+            state.human_verified, state.human_check_error = True, None
+            if state.usage_notice and state.usage_notice.key == self.HUMAN_CHECK_KEY:
+                state.usage_notice = None
+            self._resume_refused_steps(self.HUMAN_CHECK_KEY)
+            return
+        key = "human_check.rejected" if result == Verification.REJECTED else "human_check.unavailable"
+        state.human_check_attempt += 1
+        state.human_check_error = Message("human_check.reload" if self.human_check_exhausted else key)
+
+    def human_check_failed(self) -> None:
+        """The widget itself reported an error (script blocked or not loaded, network)."""
+        if self.needs_human_check:
+            self.state.human_check_error = Message("human_check.widget_error")
 
     # Refusals that the limit panel explains (busy/unavailable are told at the step itself).
     LIMIT_KEYS = ("usage.limit_reached", "usage.elevated_limit_reached", "usage.service_limit_reached")
@@ -488,12 +536,13 @@ class InterviewController:
         state.access_code_feedback = Message("usage.code_accepted", {"limit": f"{self.usage.limits.elevated:.2f}"})
         self._resume_refused_steps()
 
-    def _resume_refused_steps(self) -> None:
-        """Run again what the limit stopped (the views pick up the pending flags behind their loading overlays)."""
+    def _resume_refused_steps(self, key_prefix: str = "usage.") -> None:
+        """Run again what the limit (or the bot check: its key) stopped; the views pick up the pending flags behind their
+        loading overlays."""
         state = self.state
 
         def refused(message: Message | None) -> bool:
-            return bool(message and message.key.startswith("usage."))
+            return bool(message and message.key.startswith(key_prefix))
 
         if refused(state.url_error) and state.job_url:
             state.url_error, state.detection_pending = None, True
@@ -704,7 +753,10 @@ class InterviewController:
         self._store[self.STATE_KEY] = self._state
 
     def restart(self) -> None:
-        # The language, the interview settings and the model are the user's choices: kept for the next interview.
+        # The language, the interview settings and the model are the user's choices: kept for the next interview. So is
+        # the passed bot check (same visitor); "Clear my data" forgets it with everything else.
         state = self.state
-        self._state = AppState(language=state.language, settings=state.settings, model=state.model)
+        self._state = AppState(
+            language=state.language, settings=state.settings, model=state.model, human_verified=state.human_verified
+        )
         self._store[self.STATE_KEY] = self._state

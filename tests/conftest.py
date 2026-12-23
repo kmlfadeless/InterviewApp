@@ -206,6 +206,7 @@ def _no_api_key(monkeypatch):
     configured the tests would spend the production budgets and access-code attempts (in-memory store instead).
     No test may reach a job platform: the fetcher's DNS lookups fail unless a test fakes them."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setenv("TURNSTILE_SECRET_KEY", "")  # bot check off unless a test turns it on
     monkeypatch.setenv("USAGE_DB_HOST", "")
     monkeypatch.setenv("TRUSTED_PROXY_IP_HEADER", "")
     from interview.services import web_page_fetcher

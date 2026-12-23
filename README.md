@@ -80,11 +80,22 @@ The counters live in MariaDB (transactions with `SELECT … FOR UPDATE`, survive
 a daily-rotating salted HMAC of their IP; counters expire after two days. When a budget is used up the app says so and,
 where it helps, offers the access-code field. The OpenRouter key's own credit limit is the last safeguard.
 
+Before any of that, a session must pass a bot check: the start page shows the
+[Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) widget (`views/components/turnstile.py`, a
+Streamlit v2 component), and its single-use token is redeemed on the server at Siteverify
+(`services/turnstile.py`). The session counts as human only if Siteverify reports success, the app's action
+(`interview`) and an expected hostname; Start stays disabled until then and the controller refuses every AI step
+(`HumanCheckRequiredError`), so link import, CV analysis and matching wait too and run by themselves afterwards.
+Siteverify errors fail closed; after 3 failed tokens the session must reload. The check is on only when
+`TURNSTILE_SECRET_KEY` is set.
+
 ## Privacy and safety
 
 - An AI notice on every screen; a footer with the author link, the [Impressum](https://lozhkin.dev/legal-notice/),
   the privacy notice (`?page=privacy`) and the terms of use (`?page=terms`; both German binding, English translation)
   and a **Clear my data** button.
+- Bot check (Cloudflare Turnstile, see "Cost control"): the only third-party script; Cloudflare receives the
+  visitor's IP and browser signals, the server sends it only the token and the IP. Described in the privacy notice.
 - Analytics (VPS only): Matomo on the server imports page loads and results PDF downloads from the nginx access log
   (no cookies, no tracker; nothing from inside the app). Configured in the infrastructure repository
   (`docs/analytics.md`); the privacy notice describes it.
@@ -109,7 +120,8 @@ where it helps, offers the access-code field. The OpenRouter key's own credit li
 
 Push to `main` → GitHub Actions runs ruff and pytest → builds the image (`Dockerfile`, uv, non-root) → pushes it to
 GHCR → SSHs to the VPS with a key that can only run one deploy command, passing the image digest and the secrets on
-stdin → the server pulls by digest, starts it with `docker compose up --wait` and rolls back if it doesn't become
+stdin (`TURNSTILE_SECRET_KEY` only when that repository secret exists, because the server's deploy command
+accepts only the keys it knows) → the server pulls by digest, starts it with `docker compose up --wait` and rolls back if it doesn't become
 healthy → the workflow checks the public health endpoint.
 
 On the server (managed by Ansible in a separate infrastructure repository): nginx with Let's Encrypt, WebSockets,
@@ -154,10 +166,16 @@ USAGE_HASH_SALT=...               # any long random string
 # LLM_TIMEOUT_SECONDS=90
 # OPENROUTER_ZDR=true             # false allows non-ZDR endpoints
 # TRUSTED_PROXY_IP_HEADER=        # e.g. X-Real-IP, only behind a proxy that overwrites it
+# TURNSTILE_SECRET_KEY=           # bot check on (production); empty = off
+# TURNSTILE_SITE_KEY=0x4AAAAAAG-Ltye79cOAMHyh  # the production widget (public)
+# TURNSTILE_HOSTNAMES=interview.lozhkin.dev     # comma-separated hostnames Siteverify must report
 # USAGE_DB_HOST= USAGE_DB_PORT=3306 USAGE_DB_NAME=interview_app USAGE_DB_USER=interview_app USAGE_DB_PASSWORD=
 ```
 
-Without `USAGE_DB_HOST` the counters live in memory and reset on restart, which is fine locally.
+Without `USAGE_DB_HOST` the counters live in memory and reset on restart, which is fine locally. Leave
+`TURNSTILE_SECRET_KEY` empty locally: the production widget only works on its own hostname, and Cloudflare's
+[test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) answer with the hostname
+`example.com` and without an action, so the server rejects them by design.
 
 ## Development checks
 

@@ -121,17 +121,22 @@ jobs:
 
       # The app secrets go to the server on stdin (KEY=value lines); the server stores them root-only.
       # ACCESS_CODE may be a secret or (not recommended) a variable; empty = no access code can be entered.
+      # TURNSTILE_SECRET_KEY (bot check) is sent only once the secret exists: the server's deploy command must accept
+      # and store that key first (infrastructure repository), since it refuses unknown keys.
       - name: Deploy the image
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           ACCESS_CODE: ${{ secrets.ACCESS_CODE || vars.ACCESS_CODE }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           [ -n "${OPENROUTER_API_KEY}" ] || { echo "::error::Secret OPENROUTER_API_KEY is not set"; exit 1; }
-          printf 'GHCR_USER=%s\nGHCR_TOKEN=%s\nOPENROUTER_API_KEY=%s\nACCESS_CODE=%s\n' \
-            "${GITHUB_ACTOR}" "${GHCR_TOKEN}" "${OPENROUTER_API_KEY}" "${ACCESS_CODE}" \
-            | ssh -i "${HOME}/.ssh/deploy_key" -o IdentitiesOnly=yes -o BatchMode=yes \
+          {
+            printf 'GHCR_USER=%s\nGHCR_TOKEN=%s\nOPENROUTER_API_KEY=%s\nACCESS_CODE=%s\n' \
+              "${GITHUB_ACTOR}" "${GHCR_TOKEN}" "${OPENROUTER_API_KEY}" "${ACCESS_CODE}"
+            [ -z "${TURNSTILE_SECRET_KEY}" ] || printf 'TURNSTILE_SECRET_KEY=%s\n' "${TURNSTILE_SECRET_KEY}"
+          } | ssh -i "${HOME}/.ssh/deploy_key" -o IdentitiesOnly=yes -o BatchMode=yes \
                 "interview@${DEPLOY_HOST}" "deploy ${DIGEST}"
 
       - name: Smoke test

@@ -10,6 +10,7 @@ import os
 import streamlit as st
 
 from interview.controllers import InterviewController, Stage
+from interview.services.turnstile import TurnstileConfig, TurnstileVerifier
 from interview.services.usage_guard import UsageGuard, UsageLimits
 from interview.services.usage_store import default_usage_store
 from interview.views import evaluating_view, loading_view, privacy_view, question_view, results_view, start_view
@@ -56,8 +57,12 @@ def visitor_ip() -> str | None:
 
 
 # Every OpenRouter request of this visitor counts against their daily limit (identified by IP, stored only hashed).
-usage = UsageGuard(usage_store(), visitor_ip(), UsageLimits.from_env())
-controller = InterviewController(st.session_state, usage=usage)
+ip = visitor_ip()
+usage = UsageGuard(usage_store(), ip, UsageLimits.from_env())
+# Bot check (Cloudflare Turnstile) before the first AI step of a session; off without TURNSTILE_SECRET_KEY.
+turnstile = TurnstileConfig.from_env()
+human_check = TurnstileVerifier(turnstile, remote_ip=ip) if turnstile else None
+controller = InterviewController(st.session_state, usage=usage, human_check=human_check)
 ai_notice(controller)
 VIEWS[controller.state.stage](controller)
 footer(controller)

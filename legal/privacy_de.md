@@ -18,8 +18,8 @@ Weiterbildung. Sie können damit Vorstellungsgespräche üben: Die App erzeugt m
 bewertet Ihre Antworten und gibt Hinweise. **Sie interagieren dabei mit einem KI-System.** Die Ergebnisse können
 fehlerhaft sein und sind keine professionelle Beurteilung; die App ist nicht für Personalentscheidungen gedacht.
 
-Es gibt kein Benutzerkonto, keine Werbung, kein Tracking-Skript und keine Cookies zur Analyse. Die Reichweite wird
-nur serverseitig aus den Logfiles gemessen (Abschnitt 5). Inhalte, die Sie eingeben, werden **nicht** auf dem
+Es gibt kein Benutzerkonto, keine Werbung, kein Tracking-Skript und keine Cookies zur Analyse; das einzige Skript
+eines Dritten ist die Bot-Prüfung von Cloudflare (Abschnitt 6). Die Reichweite wird nur serverseitig aus den Logfiles gemessen (Abschnitt 5). Inhalte, die Sie eingeben, werden **nicht** auf dem
 Server gespeichert – weder auf der Festplatte noch in einer Datenbank noch in Logdateien (siehe Abschnitt 7).
 
 ## 3. Hosting
@@ -122,6 +122,24 @@ schwerer durchsetzbar sind. Geben Sie deshalb bitte **keine vertraulichen oder s
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Bereitstellung der von Ihnen angeforderten Funktion) bzw. Art. 6
 Abs. 1 lit. f DSGVO. Weitere Informationen: [Datenschutzerklärung von OpenRouter](https://openrouter.ai/privacy).
 
+### Bot-Prüfung (Cloudflare Turnstile)
+
+Bevor die KI-Funktionen genutzt werden können, führt die Startseite Cloudflare Turnstile aus, einen Dienst der
+**Cloudflare, Inc.** (USA), der prüft, dass die App von einem Menschen und nicht von einem automatisierten Programm
+genutzt wird. Das schützt die kostenpflichtigen KI-Anfragen vor automatisiertem Missbrauch. Dafür lädt Ihr Browser ein
+Skript von Cloudflare und verbindet sich mit Cloudflare; Cloudflare erhält dabei Ihre IP-Adresse und technische
+Informationen über Ihren Browser und Ihr Gerät (zum Beispiel den User-Agent und Merkmale des Browsers) und kann für die
+Prüfung erforderliche Informationen in Ihrem Browser speichern. Um das Ergebnis zu bestätigen, sendet die App an
+Cloudflare nur das Einmal-Token der Prüfung und Ihre IP-Adresse – niemals Ihre Eingaben, Ihren Lebenslauf, Fragen oder
+Antworten. Die App merkt sich nur in der laufenden Sitzung, dass die Prüfung bestanden wurde. Cloudflare kann die
+Daten in den USA verarbeiten; für Übermittlungen in die USA gilt der Angemessenheitsbeschluss der Europäischen
+Kommission zum EU-US Data Privacy Framework (Art. 45 DSGVO), soweit Cloudflare danach zertifiziert ist.
+
+**Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO; mein berechtigtes Interesse ist der Schutz der App und ihres
+begrenzten Budgets vor automatisiertem Missbrauch. Das Speichern und Auslesen von Informationen in Ihrem Browser für
+die Prüfung ist unbedingt erforderlich, um die von Ihnen gewünschten KI-Funktionen bereitzustellen (§ 25 Abs. 2 Nr. 2
+TDDDG). Weitere Informationen: [Datenschutzerklärung von Cloudflare](https://www.cloudflare.com/privacypolicy/).
+
 ## 7. Was die App selbst speichert
 
 - **Sitzungsdaten:** Ihre Eingaben, der Lebenslauf, Fragen, Antworten und Ergebnisse liegen nur im Arbeitsspeicher
@@ -181,7 +199,8 @@ Rechenzentrum in der EU zu verlegen; bis zum Abschluss des Umzugs werden E-Mails
 
 ## 11. Verschlüsselung
 
-Die App ist ausschließlich über HTTPS erreichbar; auch die Verbindung zu OpenRouter ist TLS-verschlüsselt.
+Die App ist ausschließlich über HTTPS erreichbar; auch die Verbindungen zu OpenRouter und Cloudflare sind
+TLS-verschlüsselt.
 
 ## 12. Ihre Rechte
 

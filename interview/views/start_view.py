@@ -5,6 +5,7 @@ from interview.models import AnswerLength, CvMatch, InterviewSettings, LlmModel,
 from interview.views.components import escape_markdown as _md
 from interview.views.components import language_switcher, loading_overlay, score_card
 from interview.views.components.legal import PORTFOLIO_URLS, privacy_url
+from interview.views.components.turnstile import human_check
 from interview.views.components.usage_panel import usage_panel
 
 
@@ -352,6 +353,7 @@ def render(controller: InterviewController) -> None:
     if state.error:
         st.error(t(state.error))
     usage_panel(controller)
+    human_check(controller)  # the bot check, until this session has passed it
 
     _model_picker(controller)
     _job_url_field(controller)
@@ -362,7 +364,10 @@ def render(controller: InterviewController) -> None:
     _settings(controller)
     with st.container(horizontal_alignment="center"):
         start_clicked = st.button(
-            t("start.start"), key="start_btn", type="primary", disabled=not controller.question_count
+            t("start.start"),
+            key="start_btn",
+            type="primary",
+            disabled=not controller.question_count or controller.needs_human_check,
         )
 
     if state.detection_pending:

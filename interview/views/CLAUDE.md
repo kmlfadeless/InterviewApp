@@ -10,6 +10,16 @@
   the generated HTML directly — a standalone preview skips Streamlit's sanitiser.
 - Score meaning is always conveyed in text + aria attributes, never by colour alone.
 
+## Bot check (start page, main only)
+
+`human_check` (`components/turnstile.py`) renders below the usage panel while `controller.needs_human_check`: the
+`human_check` container with the Turnstile widget (a `st.components.v2` component, `isolate_styles=False`, keyed by
+`human_check_attempt` and language so a failed token or a language switch remounts it), a warning for
+`human_check_error` and a caption naming Cloudflare with the privacy link. The token arrives as a trigger value →
+`verify_human` → `st.rerun()`; a widget error → `human_check_failed`. After `MAX_HUMAN_CHECK_ATTEMPTS` no widget is
+mounted, only the reload message. `start_btn` is disabled until the check passes. AppTest renders the component but
+can't produce a token: controller tests cover verification.
+
 ## Job link flow (start page)
 
 Entering a link (Enter/blur) calls `submit_job_url`; the Fetch button (`fetch_url_btn` → `fetch_job_url`, needed

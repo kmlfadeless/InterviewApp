@@ -100,5 +100,9 @@ class EvaluationRefusedError(UsageLimitError):
         self.result = result
 
 
+class HumanCheckRequiredError(UsageLimitError):
+    """The session has not passed the bot check (Cloudflare Turnstile) yet: no AI step runs before it."""
+
+
 class UsageUnavailableError(UsageLimitError):
     """The spending counters can't be read or written, so requests are refused (fail closed)."""
