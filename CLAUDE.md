@@ -104,6 +104,27 @@ dict-like store).
 - The OpenRouter Claude Code plugin (`openrouter@openrouter`) is enabled in `.claude/settings.json`;
   use its skills (e.g. `openrouter-models`) to look up model IDs/pricing before changing models.
 
+## Secrets, documents and publication
+
+- Checks: `uv run --frozen ruff check .`, `uv run --frozen ruff format --check .`, `uv run --frozen pytest -q`,
+  `uv run pre-commit run --all-files` and `gitleaks git --redact --log-opts="--all" .`; report exact outcomes.
+- Gitleaks 8.30.1 is a permanent check: the `gitleaks-system` pre-commit hook scans staged changes and
+  `.github/workflows/secret-scan.yml` scans the full history of all refs on every push and pull request (read-only
+  token, no secrets, no deployment). Keep hook rev, workflow checksum and docs on the same version. Always `--redact`;
+  never print or commit secret values or scan reports; no allowlist or `.gitleaks.toml` exception without a written
+  justification, and never suppress a genuine finding. A leaked credential must be rotated (only by the owner); a
+  history rewrite does not revoke it. `.env.example` holds placeholders only.
+- User-provided documents (CVs, postings, answers) stay in memory: never commit, log or store them, and never use real
+  ones in tests. The fictional demo CV is the only tracked PDF.
+- Commit only original work and redistributable third-party material with its notice (DejaVu license). Never add
+  course or assignment texts, screenshots, externally hosted course assets or other proprietary material; the
+  repository must be understandable without any external learning platform.
+- Publishing, remote history rewrites, force-pushes and deployments need explicit owner approval. A push to this
+  branch redeploys Community Cloud.
+- This branch and `main` (VPS) are independent deployments (Python version, dependencies, Upstash vs MariaDB, models,
+  configuration, privacy text, analytics). Never merge or synchronize them; port a shared change only on request and
+  adapt it to this branch.
+
 ## Testing
 
 - Controller logic: instantiate `InterviewController({}, generator=<fake with .generate(position, language,
