@@ -32,10 +32,10 @@ class OpenRouterConnector:
         return self._client
 
     def complete(self, system: str, user: str, temperature: float = 1.0) -> str:
-        """Send a system + user message and return the assistant's text. With a `usage` guard the request is refused
-        once today's limit is reached (`UsageLimitError`), and its actual cost is added to today's total."""
-        if self.usage:
-            self.usage.check()
+        """Send a system + user message and return the assistant's text. With a `usage` guard the request first
+        reserves its estimated cost (refused with `UsageLimitError` when that would exceed a daily limit), and its
+        actual cost then replaces the reservation."""
+        reservation = self.usage.reserve() if self.usage else None
         try:
             response = self.client.chat.completions.create(
                 model=self.model,
@@ -46,11 +46,11 @@ class OpenRouterConnector:
                 temperature=temperature,
             )
         except Exception as exc:
-            if self.usage:
-                self.usage.record_failure(exc)
+            if reservation is not None:
+                self.usage.settle(reservation, error=exc)
             raise
-        if self.usage:
-            self.usage.record(response_cost(response))
+        if reservation is not None:
+            self.usage.settle(reservation, cost=response_cost(response))
         return response.choices[0].message.content or ""
 
 

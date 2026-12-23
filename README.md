@@ -102,7 +102,18 @@ Copy `.env.example` to `.env` (git-ignored) and set `OPENROUTER_API_KEY` for the
 
 Every OpenRouter request counts against a daily budget per visitor IP (reset at 00:00 UTC): $0.10, or $1.00 in
 total after entering the access code. An app-wide daily cap applies on top, and the OpenRouter key's own credit limit
-(set on openrouter.ai) remains the last safeguard. Locally, put the settings in `.env` (git-ignored, `KEY=value`
+(set on openrouter.ai) remains the last safeguard.
+
+Before each request the app reserves an estimated cost (`REQUEST_RESERVATION_USD`) against the visitor's and the
+app-wide budget in one atomic step: a request that would take either over its limit is refused before it is sent, so
+parallel requests (several answers evaluated at once, several tabs) can't overshoot together. After the reply the
+actual cost replaces the reservation, again in one atomic step on both totals, and always on the day the reservation
+was made: a request that runs over 00:00 UTC neither leaves the old day overcharged nor gives the new day credit. A
+request refused by OpenRouter (4xx) is free; after a timeout, a lost connection, a server error or a reply without a
+cost the reservation stays charged (at least `UNKNOWN_COST_USD`). Requests on this branch have no output limit, so the
+reservation is an estimate: a dearer request still adds its full cost afterwards, and the next one is refused.
+
+Locally, put the settings in `.env` (git-ignored, `KEY=value`
 lines). On Streamlit Community Cloud `.env` isn't deployed: paste the same keys into app settings → Secrets (TOML,
 values in quotes); Streamlit turns root-level secrets into environment variables, so the app reads both the same way.
 
@@ -116,7 +127,8 @@ UPSTASH_REDIS_REST_TOKEN = "..."
 # DAILY_LIMIT_USD = "0.10"
 # ELEVATED_DAILY_LIMIT_USD = "1.00"
 # SERVICE_DAILY_LIMIT_USD = "5.00"
-# UNKNOWN_COST_USD = "0.01"       # charged when a request's cost can't be known
+# UNKNOWN_COST_USD = "0.01"       # charged at least when a request's cost can't be known
+# REQUEST_RESERVATION_USD = "0.01"  # reserved before each request; defaults to UNKNOWN_COST_USD
 ```
 
 Without the Upstash settings the counters live in memory: fine for local runs, but they reset on every restart.
@@ -148,6 +160,24 @@ Lint and formatting hooks can edit files; review and stage their changes before
 committing again. Tests run separately so commits stay fast. They use fakes
 (`tests/conftest.py`), a mocked OpenRouter connector and synthetic PDFs, and never call
 a paid API, a job site or Upstash.
+
+The Upstash store's Lua scripts (atomic reservation and settlement) are tested against a
+fake in `tests/test_usage.py`. To run them against a real Redis, start a disposable local
+one behind an Upstash-compatible REST proxy; these tests write and delete keys, so never
+point them at the production database:
+
+```sh
+docker network create usage-it
+docker run -d --rm --name usage-it-redis --network usage-it redis:8-alpine
+docker run -d --rm --name usage-it-srh --network usage-it -p 127.0.0.1:18079:80 \
+  -e SRH_MODE=env -e SRH_TOKEN=local-test-token \
+  -e SRH_CONNECTION_STRING=redis://usage-it-redis:6379 hiett/serverless-redis-http:latest
+UPSTASH_INTEGRATION_URL=http://127.0.0.1:18079 UPSTASH_INTEGRATION_TOKEN=local-test-token \
+  uv run --frozen pytest -q tests/test_upstash_integration.py
+docker stop usage-it-srh usage-it-redis && docker network rm usage-it
+```
+
+Without those two variables the tests are skipped.
 
 ## Secret scanning
 
@@ -184,8 +214,9 @@ are proposed for `.python-version` or the devcontainer.
   pasted.
 - CVs must be text PDFs up to 5 MB; scanned images without a text layer are rejected (no OCR).
 - An interview lives only in the browser session: reloading the page or closing the tab loses it (download the PDF).
-- A request whose cost cannot be known is charged a fixed `UNKNOWN_COST_USD`; the OpenRouter key's own credit limit is
-  the last safeguard. Without Upstash the counters are per process and reset on restart.
+- Requests have no output limit, so the reservation made before each one is an estimate: a single request can still end
+  above a budget (the next one is then refused). A request whose cost cannot be known keeps its reservation, at least
+  `UNKNOWN_COST_USD`; the OpenRouter key's own credit limit is the last safeguard. Without Upstash the counters are per process and reset on restart.
 - Visitors are told apart by IP address, so people behind one network share a budget.
 
 ## License

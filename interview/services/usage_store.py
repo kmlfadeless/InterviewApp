@@ -16,6 +16,9 @@ from interview.errors import UsageUnavailableError
 
 log = logging.getLogger(__name__)
 
+# Floating-point slack when comparing totals with limits.
+EPSILON = 1e-9
+
 
 class MemoryUsageStore:
     """In-process counters with expiry. Lost on restart and not shared between instances: local runs and tests only."""
@@ -38,11 +41,22 @@ class MemoryUsageStore:
         with self._lock:
             return [self._get(key) for key in keys]
 
-    def incr_by_float(self, key: str, amount: float, ttl: int) -> float:
+    def add_within(self, limits: list[tuple[str, float]], amount: float, ttl: int) -> Optional[str]:
+        """Atomically add `amount` to every key if each stays within its limit; else change nothing and return the
+        first key whose limit it would exceed."""
         with self._lock:
-            value = float(self._get(key) or 0) + amount
-            self._put(key, value, ttl)
-            return value
+            for key, limit in limits:
+                if float(self._get(key) or 0) + amount > limit + EPSILON:
+                    return key
+            for key, _ in limits:
+                self._put(key, float(self._get(key) or 0) + amount, ttl)
+            return None
+
+    def adjust(self, keys: list[str], delta: float, ttl: int) -> None:
+        """Atomically add `delta` (may be negative) to every key; a total never goes below 0."""
+        with self._lock:
+            for key in keys:
+                self._put(key, max(float(self._get(key) or 0) + delta, 0.0), ttl)
 
     def incr(self, key: str, ttl: int) -> int:
         with self._lock:
@@ -84,6 +98,26 @@ _CLAIM = (
 )
 
 
+# Adds ARGV[1] to every key (expiry ARGV[2] seconds) only if each total stays within its limit (ARGV[2 + i]);
+# returns the 1-based index of the first key that would exceed its limit, or 0 when added. One script: atomic.
+_ADD_WITHIN = (
+    "for i = 1, #KEYS do "
+    "if tonumber(redis.call('get', KEYS[i]) or '0') + tonumber(ARGV[1]) > tonumber(ARGV[2 + i]) + 1e-9 "
+    "then return i end end "
+    "for i = 1, #KEYS do redis.call('incrbyfloat', KEYS[i], ARGV[1]) redis.call('expire', KEYS[i], ARGV[2]) end "
+    "return 0"
+)
+
+
+# Adds ARGV[1] (may be negative) to every key, never below 0, with expiry ARGV[2] seconds. One script: atomic.
+_ADJUST = (
+    "for i = 1, #KEYS do "
+    "if tonumber(redis.call('incrbyfloat', KEYS[i], ARGV[1])) < 0 then redis.call('set', KEYS[i], '0') end "
+    "redis.call('expire', KEYS[i], ARGV[2]) end "
+    "return 1"
+)
+
+
 class UpstashUsageStore:
     """The same counters in Upstash Redis through its REST API. Any failure raises `UsageUnavailableError`."""
 
@@ -113,8 +147,14 @@ class UpstashUsageStore:
     def mget(self, keys: list[str]) -> list[Optional[str]]:
         return self._pipeline(["MGET", *keys])[0]
 
-    def incr_by_float(self, key: str, amount: float, ttl: int) -> float:
-        return float(self._pipeline(["INCRBYFLOAT", key, repr(amount)], ["EXPIRE", key, ttl])[0])
+    def add_within(self, limits: list[tuple[str, float]], amount: float, ttl: int) -> Optional[str]:
+        keys = [key for key, _ in limits]
+        args = [repr(float(amount)), ttl, *(repr(float(limit)) for _, limit in limits)]
+        blocked = int(self._pipeline(["EVAL", _ADD_WITHIN, len(keys), *keys, *args])[0] or 0)
+        return keys[blocked - 1] if blocked else None
+
+    def adjust(self, keys: list[str], delta: float, ttl: int) -> None:
+        self._pipeline(["EVAL", _ADJUST, len(keys), *keys, repr(float(delta)), ttl])
 
     def incr(self, key: str, ttl: int) -> int:
         return int(self._pipeline(["INCR", key], ["EXPIRE", key, ttl])[0])
