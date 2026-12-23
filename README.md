@@ -191,10 +191,11 @@ make check                        # the same lint, format and test checks in Lin
 
 `tests/test_usage_mariadb.py` checks the spending counters under real concurrency. It is skipped unless
 `TEST_MARIADB_PORT` names the port of a throwaway MariaDB on this machine (root password `localtest`); each test
-creates and drops its own database. Run it after changing `usage_store.py` or before a MariaDB upgrade:
+creates and drops its own database. Run it after changing `usage_store.py` or before a MariaDB upgrade
+(the server runs 12.3):
 
 ```sh
-docker run -d --rm --name usage-test -e MARIADB_ROOT_PASSWORD=localtest -p 127.0.0.1:33306:3306 mariadb:11.4
+docker run -d --rm --name usage-test -e MARIADB_ROOT_PASSWORD=localtest -p 127.0.0.1:33306:3306 mariadb:12.3
 TEST_MARIADB_PORT=33306 uv run --frozen pytest -q tests/test_usage_mariadb.py
 docker stop usage-test
 ```
