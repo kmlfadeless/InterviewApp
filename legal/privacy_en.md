@@ -115,11 +115,13 @@ If you send me an email, I process your address and the content of your message 
 Art. 6(1)(f) GDPR (answering enquiries), or Art. 6(1)(b) GDPR where it concerns a prospective employment or
 contract. Messages are deleted when they are no longer needed and no statutory retention obligations apply.
 
-Emails are stored and transmitted by the service of Zoho Corporation, 4141 Hacienda Drive, Pleasanton, CA 94588,
-USA; the mailbox is currently in Zoho's data centre in the USA. The transfer to the USA is based on the European
-Commission's adequacy decision on the EU-US Data Privacy Framework (Art. 45 GDPR), under which Zoho is certified. In
-December 2026 I asked Zoho to move the mailbox to its data centre in the EU; until the move is complete, emails
-continue to be processed in the USA.
+Emails are stored and transmitted with Zoho Mail. Since 22 December 2026 the mailbox has been in Zoho's EU data
+centre (according to Zoho in Amsterdam, Netherlands, with a secondary site in Dublin, Ireland), which Zoho operates
+through Zoho Corporation B.V., Beneluxlaan 4B, 3527 HT Utrecht, Netherlands. Storage in the EU does not rule out every
+transfer outside the EU: according to Zoho, other companies of the Zoho group, in particular Zoho Corporation Pvt. Ltd.
+in India, act as sub-processors for the EU data centre and may access the data, for example for support and
+troubleshooting. There is no adequacy decision of the European Commission for India, and I currently have no agreement
+with Zoho containing safeguards under Art. 46 GDPR (such as standard contractual clauses) for such access.
 
 ## 10. Encryption
 

@@ -121,11 +121,14 @@ Wenn Sie mir eine E-Mail schreiben, verarbeite ich Ihre Adresse und den Inhalt I
 Arbeits- oder Vertragsverhältnis Art. 6 Abs. 1 lit. b DSGVO. Nachrichten werden gelöscht, sobald sie nicht mehr
 benötigt werden und keine gesetzlichen Aufbewahrungspflichten bestehen.
 
-E-Mails werden über den Dienst der Zoho Corporation, 4141 Hacienda Drive, Pleasanton, CA 94588, USA, gespeichert und
-übertragen; das Postfach liegt derzeit in Zohos Rechenzentrum in den USA. Die Übermittlung in die USA erfolgt auf
-Grundlage des Angemessenheitsbeschlusses der Europäischen Kommission zum EU-US Data Privacy Framework (Art. 45
-DSGVO), unter dem Zoho zertifiziert ist. Im Dezember 2026 habe ich bei Zoho beantragt, das Postfach in Zohos
-Rechenzentrum in der EU zu verlegen; bis zum Abschluss des Umzugs werden E-Mails weiterhin in den USA verarbeitet.
+E-Mails werden über Zoho Mail gespeichert und übertragen. Seit dem 22. Dezember 2026 liegt das Postfach im
+EU-Rechenzentrum von Zoho (laut Zoho in Amsterdam, Niederlande, mit einem Ausweichstandort in Dublin, Irland), das
+Zoho über die Zoho Corporation B.V., Beneluxlaan 4B, 3527 HT Utrecht, Niederlande, betreibt. Die Speicherung in der EU
+schließt Übermittlungen in Drittländer nicht vollständig aus: Laut Zoho sind andere Unternehmen der Zoho-Gruppe,
+insbesondere die Zoho Corporation Pvt. Ltd. in Indien, als Unterauftragsverarbeiter für das EU-Rechenzentrum tätig und
+können auf die Daten zugreifen, etwa für Support und Fehlerbehebung. Für Indien besteht kein Angemessenheitsbeschluss
+der Europäischen Kommission, und eine Vereinbarung mit Zoho mit geeigneten Garantien nach Art. 46 DSGVO (etwa
+Standardvertragsklauseln) für solche Zugriffe habe ich derzeit nicht geschlossen.
 
 ## 10. Verschlüsselung
 
