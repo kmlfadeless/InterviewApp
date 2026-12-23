@@ -378,6 +378,17 @@ def test_connector_reserves_the_most_a_request_can_cost(store, clock):
     assert g.status()[0] == pytest.approx(0.0001)  # then settled to the actual cost
 
 
+def test_requests_time_out_after_90_seconds_like_main(monkeypatch):
+    from interview.services import openrouter
+
+    assert OpenRouterConnector.TIMEOUT == 90
+    assert OpenRouterConnector(api_key="test-key").client.timeout == 90  # no network: the client is only built
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "45")
+    assert openrouter._env_int("LLM_TIMEOUT_SECONDS", 90) == 45
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "soon")
+    assert openrouter._env_int("LLM_TIMEOUT_SECONDS", 90) == 90
+
+
 def test_connector_caps_the_reply_and_the_price(store, clock):
     connector, calls = _connector(guard(store, clock), _reply(0.001))
     connector.complete("s", "u", max_tokens=700)

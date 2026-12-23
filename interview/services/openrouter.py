@@ -10,6 +10,13 @@ from interview.services.usage_guard import UsageGuard
 load_dotenv()
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, default))
+    except ValueError:
+        return default
+
+
 class OpenRouterConnector:
     """Thin wrapper around OpenRouter's OpenAI-compatible chat completions API.
 
@@ -17,11 +24,13 @@ class OpenRouterConnector:
     no dearer than the model's standard price (`provider.max_price`). Together with an estimate of the prompt they give
     the reservation made against the visitor's and the app-wide daily limit first (with a `usage` guard). The output
     part is a true maximum; the prompt part is an estimate, not a guarantee (tokens are counted by the provider).
+    Each request times out after `TIMEOUT` seconds (`LLM_TIMEOUT_SECONDS`, default 90, as on `main`).
     """
 
     BASE_URL = "https://openrouter.ai/api/v1"
     DEFAULT_MODEL = LlmModel.default().value  # the model is chosen on the start page (`LlmModel`)
     DEFAULT_MAX_TOKENS = 2_000
+    TIMEOUT = _env_int("LLM_TIMEOUT_SECONDS", 90)
     # USD per million tokens for a model outside `LlmModel` (scripts, tests): the dearest model's price.
     FALLBACK_PRICE = (max(m.price[0] for m in LlmModel), max(m.price[1] for m in LlmModel))
 
@@ -37,7 +46,7 @@ class OpenRouterConnector:
         if self._client is None:
             if not self._api_key:
                 raise RuntimeError("OPENROUTER_API_KEY is not set (expected in .env).")
-            self._client = OpenAI(base_url=self.BASE_URL, api_key=self._api_key)
+            self._client = OpenAI(base_url=self.BASE_URL, api_key=self._api_key, timeout=self.TIMEOUT)
         return self._client
 
     def price(self) -> tuple[float, float]:

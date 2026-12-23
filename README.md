@@ -148,6 +148,7 @@ UPSTASH_REDIS_REST_TOKEN = "..."
 # ELEVATED_DAILY_LIMIT_USD = "1.00"
 # SERVICE_DAILY_LIMIT_USD = "5.00"
 # UNKNOWN_COST_USD = "0.01"       # charged at least when a request's cost can't be known
+# LLM_TIMEOUT_SECONDS = "90"      # per OpenRouter request
 ```
 
 Without the Upstash settings the counters live in memory: fine for local runs, but they reset on every restart.
