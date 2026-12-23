@@ -2,8 +2,8 @@
 
 **Practise a job interview with an AI interviewer, get every answer scored and leave with concrete advice.**
 
-An educational AI engineering project developed to explore LLM-powered interview preparation. You talk to an AI: its questions, scores and advice can be wrong, and they are not a professional
-assessment of your skills.
+An educational AI engineering project developed to explore LLM-powered interview preparation. You talk to an AI:
+its questions, scores and advice can be wrong, and they are not a professional assessment of your skills.
 
 | Version | URL | Branch |
 | --- | --- | --- |
@@ -12,7 +12,9 @@ assessment of your skills.
 
 ## What it does
 
-1. **Describe the job**: type a title (and optionally the job description).
+1. **Describe the job**: paste a link to a single Greenhouse, Lever or Ashby posting (the title and details are
+   imported and translated), or type a title and, optionally, the job description. Without a title the interview is
+   general.
 2. **Add a CV (optional)**: upload a PDF, or try the fictional demo CV. The CV is turned into a skills profile, which
    tailors the questions and gives a 0–100 match score against the position.
 3. **Tune the interview**: how many CV, hard-skill (including code reviews of planted bugs) and soft-skill questions,
@@ -41,6 +43,17 @@ MVC with one dependency direction (views → controller → services → models)
 scored locally. More detail for contributors: [CLAUDE.md](CLAUDE.md).
 
 **Models** (fast, non-reasoning, all four languages): GPT-6 Luna (default), Mistral Small 4, Claude Haiku 5.5.
+
+## Technology stack
+
+- Python 3.15 (`.python-version`; the code stays compatible with Python 3.9 syntax, see "Development checks"),
+  dependencies locked with [uv](https://docs.astral.sh/uv/) (`uv.lock`).
+- [Streamlit](https://streamlit.io) for the UI, the OpenAI Python SDK pointed at [OpenRouter](https://openrouter.ai)
+  for the models, `httpx` for job posting imports, `pypdf` to read CVs and `fpdf2` with bundled DejaVu fonts for the
+  results PDF.
+- MariaDB (`pymysql`) for the spending counters in production, an in-memory store otherwise.
+- Docker (non-root, read-only image), GitHub Actions, GHCR; Ruff, pytest with Streamlit AppTest, pre-commit and
+  Gitleaks for checks.
 
 ## Cost control
 
@@ -116,7 +129,8 @@ uv sync --dev
 uv run streamlit run app.py
 ```
 
-Settings come from environment variables or a git-ignored `.env` (`KEY=value` lines):
+Settings come from environment variables or a git-ignored `.env` (`KEY=value` lines; copy `.env.example`, which
+lists them all with placeholders):
 
 ```sh
 OPENROUTER_API_KEY=...            # required for the AI features
@@ -138,12 +152,54 @@ Without `USAGE_DB_HOST` the counters live in memory and reset on restart, which 
 ## Development checks
 
 ```sh
-uv run pre-commit install         # once per checkout
+uv sync --locked                  # locked dependencies, including the dev tools
+uv run pre-commit install         # once per checkout: Ruff, file checks and Gitleaks before every commit
 uv run pre-commit run --all-files
-uv run ruff check .
-uv run ruff format --check .
-uv run pytest                     # no network or API key needed
+uv run --frozen ruff check .
+uv run --frozen ruff format --check .
+uv run --frozen pytest -q         # no network, API key or database needed
+make check                        # the same lint, format and test checks in Linux (Docker)
 ```
 
 Ruff lints and formats Python (120 characters); other hooks validate JSON, YAML and TOML. `requires-python` stays
-`>=3.9`, so the code avoids 3.10+ syntax.
+`>=3.9`, so the code avoids 3.10+ syntax. Tests use fakes (`tests/conftest.py`), a mocked OpenRouter connector, the
+fictional demo CV and synthetic PDFs: they never call a paid API, a job board or a database.
+
+## Secret scanning
+
+[Gitleaks](https://github.com/gitleaks/gitleaks) (open-source CLI, version 8.30.1) runs in three places, always with
+findings redacted:
+
+- **Before every commit**: the `gitleaks-system` pre-commit hook scans the staged changes. It needs `gitleaks` 8.30.1
+  on the `PATH` (for example `winget install Gitleaks.Gitleaks --version 8.30.1`, `brew install gitleaks` or the
+  checksum-verified binary from the [release page](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1)); the
+  commit fails if it is missing.
+- **In CI**: `.github/workflows/secret-scan.yml` scans the complete history of all branches and tags on every push and
+  pull request. It uses no secrets, builds and deploys nothing and has a read-only token.
+- **On demand**: `make secrets` runs the same full-history scan in the pinned Gitleaks container (needs a normal
+  clone, not a `git worktree` checkout), or run `gitleaks git --redact --log-opts="--all" .` directly.
+
+There is no `.gitleaks.toml` and no allowlist: the default rules apply. An exception must be added to a
+`.gitleaks.toml` with a comment explaining why the match is not a secret. Never write a report with unredacted values
+or commit a scan report (`gitleaks-report*` and `*.sarif` are ignored). If a real credential is ever found, rotate it
+first: rewriting Git history does not make a leaked secret safe again.
+
+## Known limitations
+
+- The AI can be wrong: questions, scores, the CV match and the advice are generated by language models and are not a
+  professional assessment.
+- Job postings can only be imported from Greenhouse, Lever and Ashby; for any other site the description has to be
+  pasted.
+- CVs must be text PDFs up to 5 MB; scanned images without a text layer are rejected (no OCR).
+- An interview lives only in the browser session: reloading the page or closing the tab loses it (download the PDF).
+- Spending limits rely on per-step token caps and list prices; a provider's actual charge can differ, which is why the
+  OpenRouter key also has its own credit limit. Without a database the counters are per process and reset on restart.
+- Visitors are told apart by IP address, so people behind one network share a budget.
+
+## License
+
+A license for the project's own code has not been chosen yet; until a `LICENSE` file is added, no rights beyond
+those granted by the hosting platform's terms are given. Bundled third-party material keeps its own terms: the
+DejaVu fonts in `interview/assets/fonts` are distributed under the license in
+[`LICENSE-DejaVu.txt`](interview/assets/fonts/LICENSE-DejaVu.txt). The demo CV is fictional and was made for this
+project.
