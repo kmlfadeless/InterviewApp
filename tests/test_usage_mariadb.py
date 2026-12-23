@@ -99,6 +99,21 @@ def test_parallel_attempts_are_counted_and_one_lock_claim_wins(new_store):
         assert store.mget([f"lock{n}"]) == [None]
 
 
+def test_a_connection_closed_by_the_server_is_replaced_with_the_same_settings(new_store):
+    store, other = new_store(), new_store()
+    assert store.incr("count", 60) == 1
+    with store._transaction() as cursor:
+        cursor.execute("SELECT CONNECTION_ID()")
+        ((old,),) = cursor.fetchall()
+    with other._transaction() as cursor:
+        cursor.execute(f"KILL {old}")
+    assert store.incr("count", 60) == 2
+    with store._transaction() as cursor:
+        cursor.execute("SELECT CONNECTION_ID(), @@tx_isolation")
+        ((new, isolation),) = cursor.fetchall()
+    assert new != old and isolation == "READ-COMMITTED"
+
+
 def test_cleanup_and_reuse_of_expired_rows_do_not_deadlock(new_store):
     writer, cleaners = new_store(), [new_store(), new_store()]
     keys = list("abcdef")
