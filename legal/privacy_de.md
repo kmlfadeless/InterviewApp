@@ -64,8 +64,11 @@ schwerer durchsetzbar sind. Geben Sie deshalb bitte **keine vertraulichen oder s
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Bereitstellung der von Ihnen angeforderten Funktion) bzw. Art. 6
 Abs. 1 lit. f DSGVO. Weitere Informationen: [Datenschutzerklärung von OpenRouter](https://openrouter.ai/privacy).
 
-**Stellenanzeige per Link:** Wenn Sie einen Link einfügen, ruft die App die Seite ab; der Betreiber dieser Website
-sieht dabei die Adresse der Streamlit-Cloud-Server, nicht Ihre.
+**Stellenanzeige per Link:** Wenn Sie einen Link zu einer Stellenanzeige bei Greenhouse, Lever oder Ashby einfügen,
+ruft die App genau diese Anzeige von der Plattform ab (bei Greenhouse und Lever über deren öffentliche
+Job-Board-Schnittstellen). Die Plattform sieht dabei die Adresse der Streamlit-Cloud-Server, nicht Ihre, und erhält
+außer der Adresse der Anzeige keine Daten über Sie. Anzeigen auf anderen Websites werden nicht abgerufen; deren
+Beschreibung können Sie stattdessen einfügen.
 
 ## 5. Nutzungszähler zur Kostenbegrenzung
 

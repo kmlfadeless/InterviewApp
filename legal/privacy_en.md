@@ -62,8 +62,10 @@ or sensitive information**.
 **Legal basis:** Art. 6(1)(b) GDPR (providing the feature you requested) or Art. 6(1)(f) GDPR. More:
 [OpenRouter's privacy policy](https://openrouter.ai/privacy).
 
-**Job posting by link:** if you paste a link, the app fetches that page; the website's operator sees the address of
-the Streamlit Cloud servers, not yours.
+**Job posting by link:** if you paste a link to a job posting on Greenhouse, Lever or Ashby, the app retrieves this
+one posting from the platform (Greenhouse and Lever via their public job board interfaces). The platform sees the
+address of the Streamlit Cloud servers, not yours, and receives no data about you apart from the posting address.
+Postings on other sites are not retrieved; you can paste their description instead.
 
 ## 5. Usage counters for cost control
 

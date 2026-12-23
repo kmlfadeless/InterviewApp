@@ -216,13 +216,14 @@ class InterviewController:
             self.state.url_error = Message("error.url_empty")
 
     def detect_position(self) -> None:
-        """Slow: validates the link, downloads the page and asks the LLM for the job title and details."""
+        """Slow: validates the link (recognised job platform, one posting), imports the posting where the platform
+        allows it and asks the LLM for the job title and details. On failure the typed title and description stay."""
         state, url, language = self.state, self.state.job_url, self.state.language
         current = lambda: state.job_url == url and state.language == language  # noqa: E731 — not changed meanwhile
         try:
             # Stays pending until done: a rerun meanwhile joins this detection instead of showing the page without it.
             with self._ai_operation(f"detect|{language.code}|{url}"):
-                position = self.detector.detect(url, language)
+                position = self.detector.detect(url, language, client=self._visitor())
                 if current():
                     state.detected_position = position
         except _StepJoined:
@@ -236,6 +237,10 @@ class InterviewController:
         finally:
             if current():
                 state.detection_pending = False
+
+    def _visitor(self) -> str:
+        """Who the import rate limit counts: the visitor (hashed IP) or, without a usage guard, this browser session."""
+        return self.usage.visitor if self.usage is not None else self._session
 
     def clear_job_url(self) -> None:
         """Drop the link and the detected title so the user can type the title themselves."""

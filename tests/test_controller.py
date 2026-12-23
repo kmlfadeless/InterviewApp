@@ -465,7 +465,7 @@ def test_detect_position_success(controller, detector):
 
 
 def test_detect_position_failure_sets_url_error():
-    error = PageUnavailableError("error.page_not_found")
+    error = PageUnavailableError("error.import_unavailable", detail="http_404")
     controller = InterviewController({}, generator=FakeGenerator(), detector=FakeDetector(error=error))
     controller.submit_job_url("https://example.com/job")
     controller.detect_position()

@@ -17,11 +17,16 @@ class PositionDetectionError(Exception):
 
 
 class InvalidJobUrlError(PositionDetectionError):
-    """The text is not a usable http(s) URL (detected before any network call)."""
+    """The text is not a usable link to one job posting (detected before any network call)."""
+
+
+class UnsupportedJobBoardError(InvalidJobUrlError):
+    """The link is not on a recognised job platform (`interview.models.job_url.JOB_BOARDS`); nothing is fetched."""
 
 
 class PageUnavailableError(PositionDetectionError):
-    """The page could not be downloaded or is not a readable web page."""
+    """The posting could not be imported automatically (not offered for the platform, refused, failed or blocked).
+    Users always see the same advice to paste the description; the reason stays in `message.params["detail"]`."""
 
 
 class PositionNotFoundError(PositionDetectionError):

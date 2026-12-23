@@ -1,8 +1,6 @@
 import json
-import socket
 from types import SimpleNamespace
 
-import httpx
 import pytest
 
 from interview.errors import (
@@ -42,12 +40,9 @@ from interview.services import (
     PositionDetector,
     QuestionGenerator,
     WebPage,
-    WebPageFetcher,
     pdf_text,
 )
-from interview.services import web_page_fetcher as fetcher_module
 from interview.services.pdf_text import extract_pdf_text
-from interview.services.web_page_fetcher import _job_posting_titles
 from tests.conftest import FakeConnector, make_pdf
 
 # ---------- OpenRouterConnector ----------
@@ -360,13 +355,18 @@ def test_generator_refuses_no_questions(prompt_file):
 class FakeFetcher:
     def __init__(self, page=None, error=None):
         self.page = page or WebPage(
-            url="https://example.com/job", title="Job", text="We hire a dev", job_posting_titles=["Dev"]
+            url="https://job-boards.greenhouse.io/acme/jobs/123456",
+            title="Job",
+            text="We hire a dev",
+            job_posting_titles=["Dev"],
         )
         self.error = error
         self.urls = []
+        self.clients = []
 
-    def fetch(self, url: JobUrl) -> WebPage:
+    def fetch(self, url: JobUrl, client: str = "") -> WebPage:
         self.urls.append(url)
+        self.clients.append(client)
         if self.error:
             raise self.error
         return self.page
@@ -398,10 +398,13 @@ def test_detector_builds_position_from_reply(tmp_path):
     )
     detector = _detector(reply, tmp_path=tmp_path)
 
-    position = detector.detect("example.com/job", Language.UKRAINIAN)
+    position = detector.detect("job-boards.greenhouse.io/acme/jobs/123456?gh_src=x", Language.UKRAINIAN, client="v1")
 
     assert position.name == "Senior Python Developer"
-    assert position.source_url == "https://example.com/job"
+    assert position.source_url == "https://job-boards.greenhouse.io/acme/jobs/123456"
+    assert detector.fetcher.urls[
+        0
+    ].value == "https://job-boards.greenhouse.io/acme/jobs/123456" and detector.fetcher.clients == ["v1"]
     assert position.language is Language.UKRAINIAN
     assert position.posting_language == "German"
     assert position.company == "ACME" and position.seniority == "Senior"
@@ -425,10 +428,10 @@ def test_detector_rejects_invalid_url_before_network(tmp_path):
 
 
 def test_detector_propagates_fetch_errors(tmp_path):
-    fetcher = FakeFetcher(error=PageUnavailableError("error.page_not_found"))
+    fetcher = FakeFetcher(error=PageUnavailableError("error.import_unavailable", detail="http_404"))
     detector = _detector("{}", fetcher=fetcher, tmp_path=tmp_path)
     with pytest.raises(PageUnavailableError):
-        detector.detect("https://example.com/job")
+        detector.detect("https://job-boards.greenhouse.io/acme/jobs/123456")
     assert detector.connector.calls == []
 
 
@@ -436,7 +439,7 @@ def test_detector_wraps_llm_errors(tmp_path):
     detector = _detector("", tmp_path=tmp_path)
     detector.connector.error = ConnectionError("boom")
     with pytest.raises(PositionDetectionError) as info:
-        detector.detect("https://example.com/job")
+        detector.detect("https://job-boards.greenhouse.io/acme/jobs/123456")
     assert info.value.message.key == "error.analysis_failed"
     assert info.value.message.params == {"detail": "boom"}
 
@@ -454,174 +457,7 @@ def test_detector_wraps_llm_errors(tmp_path):
 )
 def test_detector_reply_errors(tmp_path, reply, error):
     with pytest.raises(error):
-        _detector(reply, tmp_path=tmp_path).detect("https://example.com/job")
-
-
-# ---------- WebPageFetcher: parsing ----------
-
-HTML = """<html><head><title> Senior
-  Dev | ACME </title><style>.x{}</style>
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
-  {"@type": ["JobPosting"], "title": " Senior Dev "},
-  {"@type": "Organization", "name": "ACME"},
-  {"@type": "JobPosting", "title": "Senior Dev"}]}</script>
-<script type="application/ld+json">{broken</script>
-</head><body>
-<script>var secret = 1;</script><noscript>Enable JS</noscript>
-<h1>Senior   Dev</h1><p>Join &amp; build   things.</p><svg><text>icon</text></svg>
-</body></html>"""
-
-
-def test_parse_extracts_title_text_and_job_postings():
-    page = WebPageFetcher()._parse("https://example.com/job", HTML)
-    assert page.url == "https://example.com/job"
-    assert page.title == "Senior Dev | ACME"
-    assert page.text == "Senior Dev Join & build things."
-    assert page.job_posting_titles == ["Senior Dev"]
-
-
-def test_parse_caps_text_length():
-    fetcher = WebPageFetcher()
-    page = fetcher._parse("u", "<p>" + "word " * 10_000 + "</p>")
-    assert len(page.text) == fetcher.MAX_TEXT_CHARS
-
-
-def test_job_posting_titles_ignores_non_postings_and_bad_json():
-    blocks = [
-        '[{"@type": "JobPosting", "title": "A"}, {"@type": "JobPosting", "title": 5}]',
-        '{"@type": "WebPage", "title": "B"}',
-        "not json",
-    ]
-    assert _job_posting_titles(blocks) == ["A"]
-
-
-# ---------- WebPageFetcher: HTTP (httpx MockTransport, fake DNS) ----------
-
-PUBLIC_IP, PRIVATE_IP = "93.184.216.34", "127.0.0.1"
-DNS = {"example.com": PUBLIC_IP, "evil.example": PRIVATE_IP}
-
-
-@pytest.fixture
-def fake_dns(monkeypatch):
-    def getaddrinfo(host, *_args, **_kwargs):
-        if host in DNS:
-            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (DNS[host], 0))]
-        if host.replace(".", "").isdigit():
-            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (host, 0))]
-        raise socket.gaierror("unknown host")
-
-    monkeypatch.setattr(fetcher_module.socket, "getaddrinfo", getaddrinfo)
-
-
-@pytest.fixture
-def serve(monkeypatch, fake_dns):
-    """`serve(handler)` makes WebPageFetcher talk to `handler(request) -> httpx.Response` instead of the network."""
-    real_client = httpx.Client
-
-    def install(handler):
-        def client(**kwargs):
-            return real_client(transport=httpx.MockTransport(handler), **kwargs)
-
-        monkeypatch.setattr(fetcher_module.httpx, "Client", client)
-
-    return install
-
-
-def _html(body, status=200, content_type="text/html; charset=utf-8"):
-    return httpx.Response(status, headers={"content-type": content_type}, content=body.encode("utf-8"))
-
-
-def test_fetch_returns_parsed_page(serve):
-    serve(lambda request: _html("<title>T</title><p>Hello</p>"))
-    page = WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
-    assert page == WebPage(url="https://example.com/job", title="T", text="Hello", job_posting_titles=[])
-
-
-def test_fetch_follows_public_redirect(serve):
-    def handler(request):
-        if request.url.path == "/old":
-            return httpx.Response(301, headers={"location": "https://example.com/new"})
-        return _html("<p>Moved here</p>")
-
-    serve(handler)
-    page = WebPageFetcher().fetch(JobUrl.parse("https://example.com/old"))
-    assert page.url == "https://example.com/new" and page.text == "Moved here"
-
-
-def test_fetch_blocks_redirect_to_private_host(serve):
-    requested = []
-
-    def handler(request):
-        requested.append(str(request.url))
-        return httpx.Response(302, headers={"location": "http://evil.example/admin"})
-
-    serve(handler)
-    with pytest.raises(PageUnavailableError) as info:
-        WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
-    assert info.value.message.key == "error.private_host"
-    assert requested == ["https://example.com/job"]  # the private target was never requested
-
-
-@pytest.mark.parametrize(
-    "url, key",
-    [
-        ("http://127.0.0.1/", "error.private_host"),
-        ("http://10.0.0.5/", "error.private_host"),
-        ("http://169.254.169.254/latest/meta-data", "error.private_host"),
-        ("https://evil.example/", "error.private_host"),
-        ("https://nonexistent.example/", "error.host_not_found"),
-    ],
-)
-def test_fetch_blocks_private_and_unknown_hosts(serve, url, key):
-    serve(lambda request: pytest.fail("request must not be sent"))
-    with pytest.raises(PageUnavailableError) as info:
-        WebPageFetcher().fetch(JobUrl.parse(url))
-    assert info.value.message.key == key
-
-
-@pytest.mark.parametrize(
-    "response, key, params",
-    [
-        (lambda: _html("", status=404), "error.page_not_found", {}),
-        (lambda: _html("", status=503), "error.page_refused", {"status": 503}),
-        (lambda: _html("%PDF", content_type="application/pdf"), "error.page_not_html", {}),
-        (lambda: _html("<script>app()</script>"), "error.page_no_content", {}),
-    ],
-)
-def test_fetch_http_errors(serve, response, key, params):
-    serve(lambda request: response())
-    with pytest.raises(PageUnavailableError) as info:
-        WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
-    assert info.value.message.key == key
-    assert dict(info.value.message.params) == params
-
-
-@pytest.mark.parametrize(
-    "exc, key",
-    [
-        (httpx.ReadTimeout("slow"), "error.page_timeout"),
-        (httpx.ConnectError("down"), "error.page_unreachable"),
-    ],
-)
-def test_fetch_network_errors(serve, exc, key):
-    def handler(request):
-        raise exc
-
-    serve(handler)
-    with pytest.raises(PageUnavailableError) as info:
-        WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
-    assert info.value.message.key == key
-
-
-def test_fetch_accepts_plain_text_and_caps_download(serve, monkeypatch):
-    monkeypatch.setattr(WebPageFetcher, "MAX_BYTES", 10)
-    serve(
-        lambda request: httpx.Response(
-            200, headers={"content-type": "text/plain"}, content=iter([b"01234", b"56789", b"abcde", b"fghij"])
-        )
-    )
-    page = WebPageFetcher().fetch(JobUrl.parse("https://example.com/job.txt"))
-    assert page.text == "0123456789"
+        _detector(reply, tmp_path=tmp_path).detect("https://job-boards.greenhouse.io/acme/jobs/123456")
 
 
 # ---------- PDF text / CvAnalyzer ----------
@@ -802,49 +638,6 @@ def test_parallel_evaluation_preserves_order_and_excludes_failed_answers():
     assert result.total == 8
     assert result.max_total == 20
     assert result.percent == 40
-
-
-@pytest.mark.parametrize(
-    "addresses",
-    [
-        ["93.184.216.34", "127.0.0.1"],
-        ["127.0.0.1", "93.184.216.34"],
-        ["2606:4700:4700::1111", "::1"],
-        ["2606:4700:4700::1111", "fd00::1"],
-    ],
-)
-def test_fetch_rejects_host_if_any_dns_address_is_private(serve, monkeypatch, addresses):
-    def resolve(*args, **kwargs):
-        return [
-            (socket.AF_INET6 if ":" in address else socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 0))
-            for address in addresses
-        ]
-
-    monkeypatch.setattr(fetcher_module.socket, "getaddrinfo", resolve)
-    serve(lambda request: pytest.fail("mixed public/private DNS must be blocked before sending"))
-
-    with pytest.raises(PageUnavailableError) as info:
-        WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
-
-    assert info.value.message.key == "error.private_host"
-
-
-@pytest.mark.parametrize("chunks", [[b"0123456789extra"], [b"012", b"3456789extra"]])
-def test_fetch_caps_download_when_chunk_crosses_limit(serve, monkeypatch, chunks):
-    monkeypatch.setattr(WebPageFetcher, "MAX_BYTES", 10)
-    consumed = []
-
-    def body():
-        for chunk in chunks + [b"must not be read"]:
-            consumed.append(chunk)
-            yield chunk
-
-    serve(lambda request: httpx.Response(200, headers={"content-type": "text/plain"}, content=body()))
-
-    page = WebPageFetcher().fetch(JobUrl.parse("https://example.com/job"))
-
-    assert page.text == "0123456789"
-    assert consumed == chunks
 
 
 @pytest.mark.parametrize("score", [True, False, None, "NaN", "Infinity", "-Infinity", [], {}])

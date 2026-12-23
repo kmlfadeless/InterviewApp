@@ -143,8 +143,9 @@ class FakeDetector:
         self.error = error
         self.calls: list[tuple] = []
 
-    def detect(self, raw_url: str, language: Language = Language.default()) -> Position:
+    def detect(self, raw_url: str, language: Language = Language.default(), client: str = "") -> Position:
         self.calls.append((raw_url, language))
+        self.clients = getattr(self, "clients", []) + [client]
         if self.error:
             raise self.error
         position = self.position or Position(name="Backend Developer")
@@ -204,7 +205,15 @@ def fake_connector() -> FakeConnector:
 @pytest.fixture(autouse=True)
 def _no_api_key(monkeypatch):
     """Make sure nothing accidentally uses a real key from `.env` — nor the real usage store: with Upstash configured
-    the tests would spend the production budgets and access-code attempts (in-memory store instead)."""
+    the tests would spend the production budgets and access-code attempts (in-memory store instead).
+    No test may reach a job platform: the fetcher's DNS lookups fail unless a test fakes them."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
     monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "")
     monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "")
+    from interview.services import web_page_fetcher
+
+    def no_dns(*_args, **_kwargs):
+        raise AssertionError("tests must not resolve real host names")
+
+    monkeypatch.setattr(web_page_fetcher.socket, "getaddrinfo", no_dns)
+    monkeypatch.setattr(web_page_fetcher, "LIMITER", web_page_fetcher.FetchLimiter())  # fresh rate limits per test

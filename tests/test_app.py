@@ -16,6 +16,7 @@ from interview.views.start_view import _SETTING_KEYS
 from tests.conftest import make_pdf
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
+GREENHOUSE_URL = "https://job-boards.greenhouse.io/acme/jobs/123456"
 DEFAULTS = InterviewSettings()
 COUNT = DEFAULTS.total(has_cv=False)  # hard + soft skills
 QUESTIONS = json.dumps(
@@ -476,14 +477,14 @@ def test_chosen_model_is_used_by_every_llm_step(model):
         calls.append((_step(user), self.model))
         return replies[_step(user)]
 
-    page = WebPage(url="https://example.com/job", title="Backend Developer", text="We hire a backend developer.")
+    page = WebPage(url=GREENHOUSE_URL, title="Backend Developer", text="We hire a backend developer.")
     llm = patch.object(OpenRouterConnector, "complete", autospec=True, side_effect=reply)
     with llm, patch.object(WebPageFetcher, "fetch", return_value=page):
         at = AppTest.from_file(APP, default_timeout=30)
         at.run()
         at.button(key=f"model_{model.key}").click().run()
 
-        at.text_input(key="job_url_input").input("https://example.com/job")
+        at.text_input(key="job_url_input").input(GREENHOUSE_URL)
         at.button(key="fetch_url_btn").click().run()  # detection behind the overlay, then a rerun
         assert _state(at).detected_title == "Backend Developer"
 

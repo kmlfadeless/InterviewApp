@@ -19,8 +19,8 @@ on touch screens and for retrying an unchanged link) does the same → the view 
 editable fields (`job_url_input`, `position_input`). The job description text area follows the same rule:
 `description_detected` (disabled, the detected details rendered with `position.*` locale labels) vs `description_input`
 (optional free text, capped at `Position.MAX_DESCRIPTION_LENGTH`, passed with the title to `start`/the CV-match methods). Both buttons share the `job_url_row` container, which CSS
-keeps on one row on phones. Pages rendered only by JavaScript may yield no text and
-fail as "not found".
+keeps on one row on phones. Below them a caption names the recognised platforms (`start.job_url_platforms`); a
+failed import shows `url_error` and leaves the typed title and description untouched.
 
 ## CV upload (start page)
 
