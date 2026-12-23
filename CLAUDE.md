@@ -6,8 +6,9 @@
 - Run the app: `uv run streamlit run app.py`
 - Run the tests: `uv run pytest` (no network or API key needed; shared fakes live in `tests/conftest.py`)
 - Python: 3.12 (`.python-version`, used by `.venv` and Streamlit Cloud; 3.9 no longer deploys there because the
-  pip the Cloud installs needs ≥ 3.10). `requires-python` is still `>=3.9`, so avoid 3.10+ syntax (`X | Y` unions,
-  `match`), use `typing.List` etc.
+  pip the Cloud installs needs ≥ 3.10). `requires-python` is still `>=3.9` and Ruff targets py39, so avoid 3.10+
+  syntax (`X | Y` unions, `match`), use `typing.List` etc. `main` targets Python 3.15 only: code ported from there
+  (such as the job importer) must be adapted to this branch's floor, not copied as is.
 
 ## Architecture (MVC)
 
