@@ -12,7 +12,7 @@ import queue
 import threading
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -144,15 +144,25 @@ class MariaDbUsageStore:
 
         return pymysql.connect(**self._params)
 
+    def _acquire(self) -> Any:
+        """A pooled connection that still answers, else a new one (the server closes idle ones and all on a restart)."""
+        try:
+            conn = self._pool.get_nowait()
+        except queue.Empty:
+            return self._connect()
+        try:
+            conn.ping(reconnect=False)
+        except Exception:  # noqa: BLE001 — a dead connection, however it shows
+            with suppress(Exception):
+                conn.close()
+            return self._connect()
+        return conn
+
     @contextmanager
     def _transaction(self) -> Iterator[Any]:
         """A cursor inside one transaction: committed when the block succeeds, rolled back otherwise."""
         try:
-            try:
-                conn = self._pool.get_nowait()
-                conn.ping(reconnect=True)
-            except queue.Empty:
-                conn = self._connect()
+            conn = self._acquire()
         except Exception as exc:  # noqa: BLE001 — connection refused, DNS, authentication …
             log.error("Usage database unavailable: %s", type(exc).__name__)
             raise UsageUnavailableError("usage.unavailable") from exc

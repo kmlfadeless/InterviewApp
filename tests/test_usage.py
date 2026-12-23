@@ -424,10 +424,13 @@ class FakeDatabase:
 class FakeConnection:
     def __init__(self, db: FakeDatabase):
         self.db, self.work = db, None
+        self.alive, self.closed = True, False
         self.locks: dict[str, str] = {}  # row locks of the current transaction: key -> "shared" or "exclusive"
 
     def ping(self, reconnect: bool = False) -> None:
-        pass
+        assert not reconnect, "deprecated in PyMySQL"
+        if not self.alive:
+            raise OSError("server has gone away")
 
     def cursor(self) -> FakeCursor:
         return FakeCursor(self)
@@ -459,6 +462,7 @@ class FakeConnection:
             self.db.lock.release()
 
     def close(self) -> None:
+        self.closed = True
         self.rollback()
 
 
@@ -600,6 +604,32 @@ def test_database_cleanup_deletes_only_expired_rows_in_key_order():
     assert store.mget(["a", "b", "c"]) == [None, None, "1"]
     assert set(db.rows) == {"c"}
     assert db.lock_errors == []
+
+
+def test_a_dead_pooled_connection_is_closed_and_replaced():
+    db = FakeDatabase()
+    store = db_store(db)
+    assert store.incr("count", 60) == 1
+    old = store._pool.queue[0]
+    assert store.incr("count", 60) == 2
+    assert list(store._pool.queue) == [old]  # alive: reused
+    old.alive = False
+    assert store.incr("count", 60) == 3
+    assert old.closed and old not in store._pool.queue
+
+
+def test_a_dead_pooled_connection_refuses_requests_when_the_database_is_down():
+    db = FakeDatabase()
+    store = db_store(db)
+    store.incr("count", 60)
+    store._pool.queue[0].alive = False
+
+    def refuse():
+        raise OSError("connection refused")
+
+    store._connect = refuse
+    with pytest.raises(UsageUnavailableError):
+        store.incr("count", 60)
 
 
 def test_database_sessions_use_read_committed(monkeypatch):
