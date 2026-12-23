@@ -1,150 +1,47 @@
-# CLAUDE.md
+# AI Interview contributor guide
 
-## Commands
+AI Interview is an educational, anonymous Streamlit interview practice app. Keep the existing deterministic workflow and direct OpenRouter calls. Keep the project small and easy to explain. Avoid agents, orchestration frameworks, new network services and new persistence unless explicitly requested.
 
-- Install / sync deps: `uv sync` (add deps with `uv add <pkg>`, never edit `dependencies` by hand)
-- Run the app: `uv run streamlit run app.py`
-- Run the tests: `uv run pytest` (no network or API key needed; shared fakes live in `tests/conftest.py`)
-- Python: 3.15 on `main` (`.python-version`, used by `.venv`, the Docker image on the VPS and CI). The `streamlit-cloud`
-  branch stays on 3.12, the version Streamlit Community Cloud supports (3.9 no longer deploys there because the
-  pip the Cloud installs needs ≥ 3.10). Code is ported between the branches and `requires-python` is still `>=3.9`,
-  so avoid 3.10+ syntax (`X | Y` unions, `match`), use `typing.List` etc.
+## Working agreement
 
-## Architecture (MVC)
+- Read the current task, this file and applicable nested instructions. For UI work read `interview/views/CLAUDE.md`. Follow explicit current user requirements over old repository conventions. Preserve unrelated work. Never use a destructive reset.
+- Work locally by default. Push, merge, publish, tag, change remote settings, deploy or use live providers only with explicit authorization. A push to main can deploy. Keep the VPS and Community Cloud branches separate. Never merge main wholesale into streamlit-cloud. The latter has its own storage, models, hosting and privacy text. Port shared changes only when requested.
+- Never inspect real secret values, include them in logs, examples, fixtures or commits, or use real CVs for tests. Keep local .env and Streamlit secrets ignored. Use synthetic data, injected fakes and controlled environment variables.
+- Keep changes cohesive. Fix defects with regression tests. Prefer typed, small functions, explicit state and composition. Avoid speculative abstractions, dynamic service discovery and unrelated churn. Keep documentation consistent with checked-in behavior. Distinguish intended infrastructure settings from verified deployment facts.
 
-Dependency direction: **views → controller → services → models** (all under `interview/`). Models import
-nothing from the other layers; only views import Streamlit (the controller just uses `st.session_state` as a
-dict-like store).
+## Local development and checks
 
-- The controller never touches widgets; views pass raw input values in.
-- New question type: subclass `QuestionAbstract` and add a branch in `question_view._answer_input()` (it returns a
-  reader of the raw answer for the Back/Next callbacks). Types: `QuestionText` (free text) and `QuestionChoice`
-  (options, `correct` indices, `multiple` → checkboxes else radio; answer = sorted index list; scored locally by
-  `QuestionChoice.score`, partial credit for multiple). Any question may carry a `CodeSnippet` (`snippet`, shown with
-  `st.code`) and hidden `reference` points for the evaluator (planted code-review issues).
-- LLM prompts live in `prompts/*.md`, not in code.
-- Interview settings (start page sliders → `controller.update_settings`, kept on restart): `InterviewSettings` holds
-  how many questions about the CV / hard skills / soft skills (0–`MAX_PER_CATEGORY` = 20 each), how many of the hard
-  skill questions are code reviews (`code_review_questions` ≤ `hard_questions`, clamped when hard skills go down; they
-  don't add to the total) and the `AnswerLength` (super_easy/short/standard/detailed: answer effort, not technical
-  difficulty; its `prompt_hint` goes to the generator and the evaluator). `SUPER_EASY` (`is_choice`) makes every
-  question a `QuestionChoice`. CV questions only count when a CV was analysed; with 0 questions in total Start is disabled.
-- LLM model (start page, `controller.set_model`, start page only, kept on restart): `LlmModel` (value = OpenRouter ID:
-  GPT-6 Luna (default), Mistral Small 4, Claude Haiku 5.5: fast, cheap, non-reasoning, all four languages; list prices in
-  `LlmModel.price`, used for `provider.max_price` and the cost reservation) in `AppState.model`. The controller points every service's
-  `connector.model` at it (`_configure_connectors`, on every run and on change), so all LLM calls of an interview use one model.
-- Questions: `QuestionGenerator.generate(position, language, profile=, settings=)` makes one LLM call returning a JSON
-  object with one list of question objects per `QuestionCategory` (`cv`, `hard`, `code_review`, `soft`; free-text or
-  multiple-choice format, see `interviewer_system.md`); questions come back in that order, tagged with their category.
-  Malformed questions are dropped (one retry when a category comes back short).
-- Optional CV (PDF): `CvAnalyzer` (`pdf_text.extract_pdf_text` locally via `pypdf`, then one LLM call) builds a
-  `CandidateProfile` (skills + levels, tech stack, red flags — no questions). The profile goes to the generator,
-  which writes the CV questions from it and tailors the others to the candidate.
-  CV text, like job pages and typed job descriptions, is untrusted data in prompts. Upload cap: `pdf_text.MAX_MB` = `server.maxUploadSize`.
-- CV match (start page): `CvMatcher` makes one LLM call (prompt `cv_matcher_system.md`) and scores 0–100 how well the
-  analysed CV fits `controller.match_target()`. That is the position detected from the link (precise), else the typed
-  title + typed job description (`Position.description`; precise with one, `CvMatch.approximate` with a "very approximate"
-  notice without), else nothing: with no title there's nothing to
-  compare to. The result and any error are cached under `cv_match_for` (language + position text); a new CV or a
-  language switch resets them.
-- Answers: `AnswerEvaluator` (prompt `answer_evaluator_system.md`) makes one LLM call per answer, in parallel, after the
-  last question (stage `EVALUATING`, behind the loading overlay). Criteria: relevance, correctness, depth (relative to
-  the chosen answer length). It returns a 0–10 score, an explanation, `Mistake`s (wrong/correct) and an expected answer
-  for weak ones. CV and soft-skill questions (`QuestionAbstract.category`) are judged for technical correctness and HR
-  plausibility; code reviews get the code and the planted issues. `QuestionChoice` answers get no LLM call (verdict +
-  the explanation written with the question; the correct options as the expected answer). The answer `test` gets a random score
-  with no LLM call. A failed evaluation has `score=None` and is left out of `InterviewResult.total`/`max_total` (10 per
-  evaluated answer). The score card's bands are percentages of that maximum.
-- Summary (results page): `InterviewSummarizer` (prompt `interview_summary_system.md`) makes one LLM call over all
-  evaluated answers (question, answer, score, explanation, mistakes; the answer `test` and failed evaluations are left
-  out) plus the position and the CV profile. It returns an `InterviewSummary`: overview, strengths, recurring problems
-  with practical advice (`Advice`), the CV compared with the position and what would improve the fit (only with a CV),
-  and other positions when the background clearly points elsewhere. `evaluate_answers` sets `summary_pending`; the
-  results view shows the scores, then runs `controller.summarize()` behind the loading overlay. A failure
-  (`SummaryError`) leaves the scores and shows a warning with a retry button (`retry_summary`).
-- Results PDF: `controller.result_pdf()` → `services/result_pdf.build_result_pdf` (local `fpdf2`, no LLM call): the
-  scores, the summary and every question/answer/evaluation in the app language. Fonts are bundled
-  (`interview/assets/fonts`, DejaVu: Latin + Cyrillic); all text is written as plain text.
-- Spending limits (`services/usage_guard.py`, see README): `app.py` builds a `UsageGuard` for the visitor
-  (`visitor_ip()`: the `TRUSTED_PROXY_IP_HEADER` set by nginx, else `st.context.ip_address`; stored only as a
-  daily-rotating salted HMAC; no IP = one shared "unknown" budget) on a shared store (`usage_store.py`: MariaDB via
-  PyMySQL when `USAGE_DB_HOST` is set — transactions, `SELECT … FOR UPDATE`, expired rows deleted —, in-memory
-  fallback; no Redis). The controller puts it on every connector (`connector.usage`): `complete()` takes a slot
-  (`LLM_MAX_CONCURRENT_REQUESTS`, else `usage.server_busy`), reserves the worst-case cost (`max_cost`: prompt size +
-  `max_tokens` at the model's price) atomically against the visitor's and the app-wide budget (`reserve` →
-  `add_within`), sends with a timeout and no SDK retries, then `settle`s to the actual `usage.cost` (unknown cost or
-  outcome keeps the reservation; 4xx refusals are free). Every service passes its own `max_tokens`. Requests go only
-  to ZDR endpoints with `data_collection: deny` (`OPENROUTER_ZDR`), `reasoning.effort = none`. Totals are per UTC day. Each slow
-  controller step runs in `_ai_operation(step)` (per-visitor lock → `BusyError` for another tab). Streamlit's fast
-  reruns start a new run of a session while the old one is still in its request (link typed, then Fetch clicked), so:
-  a run asking for a step its session is already running joins it (`RunningSteps`: no second call, it waits for that
-  result, behind the step's own overlay); a different step takes the visitor lock over from its own session. Never
-  refuse a session's own reruns or make them wait for a *different* step. Pending flags stay set until the step ends,
-  and the controller keeps a plain reference to the `AppState` (`_state`): a replaced run raises `StopException` on
-  every `st.session_state` access but must still store its result. Services must re-raise `UsageLimitError`
-  instead of wrapping it; the controller shows it in the step's error field and, for limit refusals, the limit panel
-  (`views/components/usage_panel.py`: access code → `submit_access_code`, which retries the refused steps).
-  The access code comes only from the `ACCESS_CODE` secret/env var — never put the real one in code or tests.
-- Legal and privacy (every screen, `views/components/legal.py`): `ai_notice` at the top (educational AI demo, AI can be
-  wrong, not a professional assessment; Art. 50 AI Act) and `footer` at the bottom (author link to the portfolio lozhkin.dev, Impressum on lozhkin.dev — never copy
-  the postal address here —, privacy notice, "Clear my data" → `controller.clear_session()` plus widget state).
-  The privacy notice is `?page=privacy&lang=de|en` and the terms of use (free study project, as is, liability) are
-  `?page=terms` (`views/privacy_view.py`, texts in `legal/<page>_<de|en>.md`, German binding). The privacy text describes this deployment's hosting and data flows: each branch (`main` = VPS,
-  `streamlit-cloud` = Community Cloud) has its own text — keep it true when infrastructure, models or data flows change.
-  On `main` it also describes the server-side Matomo analytics (page loads, privacy notice, results PDF; configured in
-  the infrastructure repository's `analytics_sites`); `streamlit-cloud` has no analytics. The terms are the same on both.
-- No page may be indexed by search engines: `app.py` calls `legal.noindex()` (robots meta tag via `st.html`) before
-  anything else, the privacy page included; on `main` the Docker image also has it in Streamlit's `index.html` and
-  nginx sends `X-Robots-Tag`. Don't add a `robots.txt` block (crawlers would no longer see the tag).
-- CV consent: the uploader is disabled until the candidate ticks `cv_consent_checkbox` (`AppState.cv_consent`, after
-  the notice that the CV text goes via OpenRouter to the model provider); unticking calls `set_cv_consent(False)`,
-  which drops their CV, profile and match (a running analysis is discarded). The consent is only about the CV:
-  everything else works without it. `use_demo_cv()` analyses the fictional `interview/assets/demo_cv.pdf`
-  (`cv_demo`, no consent needed). Error messages shown to users never contain exception details (`{detail}` params
-  stay internal; `client.showErrorDetails = "none"`).
-- Job links: `JobUrl.parse` accepts only a link to ONE posting on the platforms in `JOB_BOARDS` (Greenhouse, Lever,
-  Ashby; exact host names, per-platform path/id patterns; the canonical link is rebuilt from the ids). Anything else
-  raises `UnsupportedJobBoardError`. Only add platforms whose terms allow automated retrieval of a posting (LinkedIn,
-  Indeed, StepStone and the Arbeitsagentur forbid it).
-  `WebPageFetcher` is not a general fetcher: it only requests URLs it builds itself on `FETCH_HOSTS` (Greenhouse and
-  Lever APIs, Ashby posting pages), resolves once and requires every address to be public, connects to that IP
-  with `sni_hostname` (TLS still verified), follows no redirects except checked ones on the same host, ignores proxy
-  env vars, caps time and size and is rate limited (`FetchLimiter`). Every failure is `error.import_unavailable`
-  (the reason only in `detail`). Never add a fallback that fetches arbitrary URLs, and keep the allowlist in code.
-- Deployment (`main`): `Dockerfile` + `.github/workflows/deploy.yml` (tests → GHCR image → SSH forced command on the
-  VPS, see the infrastructure repository's `docs/interview-app.md`). The `streamlit-cloud` branch is deployed by
-  Streamlit Community Cloud and keeps Upstash, its models and its own privacy text: never merge `main` into it; port only
-  shared (legal/UI) changes.
+Use uv and the committed lockfile. Install with `uv sync --locked`. Add dependencies via `uv add` or `uv add --dev` only when justified. Review lockfile changes. Use `uv run --frozen streamlit run app.py` for local work with safe configuration. Docker Compose alternatives are listed by `make help`.
 
-## Conventions
+Main targets Python 3.15 via .python-version. Preserve the declared Python floor and Ruff target (currently 3.9) and shared-source compatibility with the separate 3.12 branch. Avoid newer syntax and runtime APIs while this policy holds. A grammar check alone cannot establish runtime compatibility. Change the minimum only by explicit decision with matching metadata, tooling and docs.
 
-- Secrets: `OPENROUTER_API_KEY`, `ACCESS_CODE`, `USAGE_HASH_SALT`, `USAGE_DB_PASSWORD` live in `.env` locally
-  (git-ignored, loaded by `openrouter.py`) and on the VPS in root-only env files (the key and access code come from
-  GitHub Secrets with each deployment). Never print or commit them.
-- The OpenRouter Claude Code plugin (`openrouter@openrouter`) is enabled in `.claude/settings.json`;
-  use its skills (e.g. `openrouter-models`) to look up model IDs/pricing before changing models.
+Run the applicable checks and report exact outcomes, skips and blockers.
 
-## Testing
+- `uv run --frozen ruff check .`
+- `uv run --frozen ruff format --check .`
+- `uv run --frozen pytest -q`
+- `uv run --frozen pre-commit run --all-files` in a safe worktree. Hooks may rewrite files. Review their diff.
+- `make check` for the Docker equivalent of lint, formatting and tests. Verify image startup and health when packaging changes. Never load production settings for local checks.
 
-- Controller logic: instantiate `InterviewController({}, generator=<fake with .generate(position, language,
-  profile=None, settings=None)>)` (fakes for generator, evaluator, detector, CV analyzer and CV matcher in `tests/conftest.py`) — plain dict store, no
-  Streamlit or network needed. `make_pdf(text)` in conftest builds a tiny text PDF for CV tests.
+Use tests/conftest.py fakes and a plain mapping for InterviewController. Test UI with Streamlit AppTest and a mocked OpenRouterConnector.complete. Match the actual service's JSON schema, including the category-keyed question object. Re-fetch widget handles after reruns. For upload simulation see tests/test_app.py. Keep network and paid calls out of automated tests. Use deterministic clocks and synchronization for concurrent cases.
 
-## Language
+## Boundaries and behavior
 
-- The app language (`AppState.language`, a `Language`) drives the UI texts and everything sent to and produced by
-  the LLM. Job-posting details are translated into it at detection time; prompt files take it via a `{language}`
-  placeholder (`render_prompt`). Never let a prompt mix languages, and never hard-code English.
-- It can only change on the start page (`controller.can_change_language`); questions are generated in it.
-- UI texts live in `locales/<code>.json` (all four files must have the same keys and placeholders). Views use
-  `controller.t(key, **params)`; code below the views that produces user-facing text without knowing the language
-  (errors, validation) returns an `interview.i18n.Message` instead of a string, translated by the view.
-- The Russian option uses the white-blue-white opposition flag, not the state flag — keep it that way.
-- A posting's language is judged from the job description text only — job boards (e.g. LinkedIn) often wrap a
-  posting in a UI of a different language, so the site/HTML language is not a signal.
-- A CV may be in any language; its profile and questions are produced in the app language, and a language switch
-  re-analyses it (like a detected position).
-- UI flows: `streamlit.testing.v1.AppTest.from_file("app.py")`, patching
-  `interview.services.openrouter.OpenRouterConnector.complete` to return a JSON array of questions.
-  State is at `at.session_state.app_state`. AppTest can't drive `st.file_uploader`: set `cv_name`/`cv_data`/`cv_pending`
-  in the state and run (see `tests/test_app.py`).
+- app.py wires Streamlit, visitor identity, the shared usage store, controller, legal pages and stage views. Views own widgets and callbacks. Keep Streamlit out of controllers, services and models. The controller coordinates a mapping-backed AppState. Services implement focused operations. Models own domain rules. Views may consume model types. Keep lower layers independent of higher ones.
+- Keep prompts in prompts/*.md and render in the chosen language. Keep data separate from instructions. Treat CV text, posting content, submitted answers and model output as untrusted. Validate and bound structured output. Use shared parsing helpers where appropriate. Escape model text for the rendering context. Avoid displaying internal errors or logging user content.
+- UI strings belong in locales/{de,en,uk,ru}.json with identical keys and placeholders. Use controller.t and localized Message values. Preserve the white-blue-white flag for Russian. Language and model selection belong to the start screen. Language changes refresh dependent analysis. Preserve settings/model on restart and distinguish restart from clearing all user data.
+- Support manual title/description, general interviews, approved job imports, optional CV analysis, matching and demo CV. Match against the detected posting or typed target. Preserve approximate-match disclosure for title alone. Avoid repeating a failed match on every rerun. Ignore outdated results.
+- Real CV upload requires explicit consent. Revocation clears upload, profile, match and stale results. Demo CV remains usable without real-upload consent. Keep Streamlit and local PDF size limits in sync. Clear session and widget data without clearing spending counters.
+- Code reviews are a subset of hard questions. Clamp counts, count CV questions only with a profile, disable zero-total starts. Answer length controls expected effort. Preserve category order, bounded retry for short generation, snippets and hidden evaluation references. Score choice questions locally including partial credit. Keep free-text evaluation bounded and parallel. Exclude failed evaluations from both score and maximum. Preserve successful results during retry. Summary failure must leave scores available. Export PDF locally with bundled fonts and plain text.
+- Preserve rerun semantics tested in tests/test_reruns.py. Join identical in-flight steps, allow a different step in the same session to proceed and keep cross-session visitor locking. Preserve ownership-safe release, pending flags, stale-result checks and plain state references needed after Streamlit replaces a run. Keep I/O out of widget callbacks where the existing loading stage handles it.
+
+## External requests and spending
+
+- Centralize model calls in OpenRouterConnector.complete. Bind selected model and visitor guard to every production service. Keep explicit output bounds, provider price restrictions, ZDR and data-collection restrictions, concurrency limits, timeouts and disabled SDK retries. Never silently relax privacy or change models/prices. Verify provider facts separately before authorized changes.
+- Reserve against visitor and global USD budgets atomically before a request. Settle against the original reservation. Treat uncertain outcomes conservatively. A token estimate is not a guaranteed upper bound. Always propagate UsageLimitError to the controller and preserve access-code limits and targeted retries. Never silently fall back to memory on configured database failure. Memory mode is process-local and resets on restart.
+- Store only necessary pseudonymous accounting data with expiry. Use a daily salted HMAC of visitor identity and a shared unknown bucket if unavailable. Trust an IP header only behind a trusted proxy that overwrites it. Never trust arbitrary forwarded headers. Keep secrets such as ACCESS_CODE, USAGE_HASH_SALT, USAGE_DB_PASSWORD and OPENROUTER_API_KEY outside source control.
+- Preserve JobUrl and WebPageFetcher allowlists for individual Greenhouse, Lever and Ashby postings. Rebuild URLs from validated IDs. Retain public-address checks, pinned connections, TLS hostname verification, restricted redirects, disabled environment proxies, size/time caps and fetch throttling. Never fall back to arbitrary fetching. Review platform permissions before expanding support.
+
+## Publication and privacy
+
+Preserve the AI notice, footer, external Impressum link, clear-data control, German and English privacy and terms pages, noindex metadata and container noindex handling. Keep legal pages independent of AI. Do not copy the postal address or add a robots.txt block that hides noindex. Check actual deployment data flows including server-side Matomo before changing privacy statements. Flag unverified claims for owner review. Preserve third-party notices and DejaVu licensing.
