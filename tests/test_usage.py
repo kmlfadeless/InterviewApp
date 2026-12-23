@@ -404,7 +404,10 @@ def test_unreachable_database_refuses_requests(clock):
 
 class FakeDatabase:
     """The `usage_kv` table in memory with real transactions: one at a time (like the row locks), changes visible to
-    others only after commit, discarded on rollback. Understands exactly the statements `MariaDbUsageStore` sends."""
+    others only after commit, discarded on rollback. Understands exactly the statements `MariaDbUsageStore` sends.
+
+    `lock_errors` lists what could deadlock with row locks in a real database: a transaction that locks a row shared
+    first and exclusively later, or locks rows out of key order."""
 
     def __init__(self, fail_on_update: int = 0):
         self.rows: dict[str, tuple[str, datetime]] = {}
@@ -412,6 +415,7 @@ class FakeDatabase:
         self.commits = 0
         self.fail_on_update = fail_on_update  # raise on the n-th UPDATE (1-based); 0: never
         self.updates = 0
+        self.lock_errors: list[str] = []
 
     def connect(self) -> FakeConnection:
         return FakeConnection(self)
@@ -420,6 +424,7 @@ class FakeDatabase:
 class FakeConnection:
     def __init__(self, db: FakeDatabase):
         self.db, self.work = db, None
+        self.locks: dict[str, str] = {}  # row locks of the current transaction: key -> "shared" or "exclusive"
 
     def ping(self, reconnect: bool = False) -> None:
         pass
@@ -430,8 +435,17 @@ class FakeConnection:
     def _begin(self) -> dict:
         if self.work is None:
             self.db.lock.acquire()
-            self.work = dict(self.db.rows)
+            self.work, self.locks = dict(self.db.rows), {}
         return self.work
+
+    def lock_row(self, key: str, mode: str = "exclusive") -> None:
+        held = self.locks.get(key)
+        if held == "shared" and mode == "exclusive":
+            self.db.lock_errors.append(f"{key}: shared lock upgraded")
+        if held is None and self.locks and key < max(self.locks):
+            self.db.lock_errors.append(f"{key}: locked after {max(self.locks)}")
+        if held != "exclusive":
+            self.locks[key] = mode
 
     def commit(self) -> None:
         if self.work is not None:
@@ -466,10 +480,14 @@ class FakeCursor:
         sql, rows = " ".join(sql.split()), self.conn._begin()
         if sql.startswith("CREATE TABLE"):
             return
-        if sql.startswith("INSERT IGNORE"):
+        if sql.startswith(("INSERT IGNORE", "INSERT INTO")):
+            exclusive = args[0] not in rows or sql.endswith("ON DUPLICATE KEY UPDATE k = k")
+            self.conn.lock_row(args[0], "exclusive" if exclusive else "shared")
             rows.setdefault(args[0], ("", datetime(1970, 1, 1)))
         elif sql.startswith("SELECT k, v, expires_at") and sql.endswith("FOR UPDATE"):
             self.result = [(k, *rows[k]) for k in args if k in rows]
+            for key, *_ in self.result:
+                self.conn.lock_row(key)
         elif sql.startswith("SELECT k, v FROM"):
             *keys, now = args
             self.result = [(k, rows[k][0]) for k in keys if k in rows and rows[k][1] > now]
@@ -478,11 +496,20 @@ class FakeCursor:
             if self.conn.db.updates == self.conn.db.fail_on_update:
                 raise OSError("connection lost")
             value, expires, key = args
+            self.conn.lock_row(key)
             rows[key] = (value, expires)
         elif re.fullmatch(r"DELETE FROM usage_kv WHERE k = %s", sql):
+            self.conn.lock_row(args[0])
             rows.pop(args[0], None)
-        elif sql.startswith("DELETE FROM usage_kv WHERE expires_at"):
-            for key in [k for k, (_, expires) in rows.items() if expires <= args[0]]:
+        elif sql == "SELECT k FROM usage_kv WHERE expires_at <= %s":
+            self.result = [(k,) for k, (_, expires) in rows.items() if expires <= args[0]]
+        elif sql == "DELETE FROM usage_kv WHERE k = %s AND expires_at <= %s":
+            self.conn.lock_row(args[0])
+            if args[0] in rows and rows[args[0]][1] <= args[1]:
+                del rows[args[0]]
+        elif sql.startswith("DELETE FROM usage_kv WHERE expires_at"):  # a range: locked in the expiry index's order
+            for key in sorted((k for k, (_, expires) in rows.items() if expires <= args[0]), key=lambda k: rows[k][1]):
+                self.conn.lock_row(key)
                 del rows[key]
         else:
             raise AssertionError(f"unexpected SQL: {sql}")
@@ -548,6 +575,38 @@ def test_database_reservations_from_parallel_requests_never_overshoot(clock):
         thread.join()
     assert len(accepted) == 3
     assert g.status()[0] == pytest.approx(0.09)
+
+
+def test_database_transactions_lock_rows_exclusively_and_in_key_order():
+    """Shared-then-exclusive locks deadlocked concurrent requests (also covered on real servers: test_usage_mariadb)."""
+    db = FakeDatabase()
+    store = db_store(db)
+    for _ in range(2):  # rows missing, then existing
+        store.add_within([("b", 9), ("a", 9)], 1, 60)
+        store.adjust(["b", "a"], 1, 60)
+        store.incr("count", 60)
+        store.set("flag", "1", 60)
+        store.claim("lock", "s:1", 60, "s:")
+    store.delete_if_equals("lock", "s:1")
+    assert db.lock_errors == []
+
+
+def test_database_cleanup_deletes_only_expired_rows_in_key_order():
+    db = FakeDatabase()
+    live = (datetime.now(UTC) + timedelta(days=1)).replace(tzinfo=None)
+    db.rows = {"b": ("1", datetime(2020, 1, 1)), "a": ("1", datetime(2020, 1, 2)), "c": ("1", live)}
+    store = db_store(db)
+    store._last_cleanup = -float("inf")
+    assert store.mget(["a", "b", "c"]) == [None, None, "1"]
+    assert set(db.rows) == {"c"}
+    assert db.lock_errors == []
+
+
+def test_database_sessions_use_read_committed(monkeypatch):
+    params = {}
+    monkeypatch.setattr("pymysql.connect", lambda **kwargs: params.update(kwargs))
+    MariaDbUsageStore("db.invalid", 3306, "interview_app", "interview_app", "x")._connect()
+    assert params["init_command"] == "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED"
 
 
 # ---------- controller ----------

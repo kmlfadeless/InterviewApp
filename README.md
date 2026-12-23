@@ -76,7 +76,7 @@ left to wait for (or after 3 minutes) is the refusal final; the answers evaluate
 marked "not evaluated: spending limit" and can be sent again after an access code. No answer is sent more often than
 its normal one retry.
 
-The counters live in MariaDB (transactions with `SELECT … FOR UPDATE`, survive restarts). Visitors are stored only as
+The counters live in MariaDB (short transactions with exclusive row locks, survive restarts). Visitors are stored only as
 a daily-rotating salted HMAC of their IP; counters expire after two days. When a budget is used up the app says so and,
 where it helps, offers the access-code field. The OpenRouter key's own credit limit is the last safeguard.
 
@@ -189,9 +189,20 @@ uv run --frozen pytest -q         # no network, API key or database needed
 make check                        # the same lint, format and test checks in Linux (Docker)
 ```
 
+`tests/test_usage_mariadb.py` checks the spending counters under real concurrency. It is skipped unless
+`TEST_MARIADB_PORT` names the port of a throwaway MariaDB on this machine (root password `localtest`); each test
+creates and drops its own database. Run it after changing `usage_store.py` or before a MariaDB upgrade:
+
+```sh
+docker run -d --rm --name usage-test -e MARIADB_ROOT_PASSWORD=localtest -p 127.0.0.1:33306:3306 mariadb:11.4
+TEST_MARIADB_PORT=33306 uv run --frozen pytest -q tests/test_usage_mariadb.py
+docker stop usage-test
+```
+
 Ruff lints and formats Python (120 characters, target Python 3.15, so it also enforces current syntax); other hooks
 validate JSON, YAML and TOML. Tests use fakes (`tests/conftest.py`), a mocked OpenRouter connector, the
-fictional demo CV and synthetic PDFs: they never call a paid API, a job board or a database.
+fictional demo CV and synthetic PDFs: they never call a paid API or a job board, nor a database
+unless `TEST_MARIADB_PORT` is set.
 
 ## Secret scanning
 
