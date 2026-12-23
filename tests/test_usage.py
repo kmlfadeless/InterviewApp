@@ -17,7 +17,7 @@ from interview.errors import (
     UsageUnavailableError,
 )
 from interview.i18n import Message
-from interview.models import AnswerLength, Evaluation, InterviewResult
+from interview.models import AnswerLength, Evaluation, InterviewResult, LlmModel
 from interview.services import OpenRouterConnector
 from interview.services.openrouter import response_cost
 from interview.services.usage_guard import AccessCodeResult, Reservation, UsageGuard, UsageLimits
@@ -77,14 +77,8 @@ def test_a_reservation_that_could_overshoot_is_refused(store, clock):
     assert g.status()[0] == pytest.approx(0.03)
 
 
-def test_each_request_reserves_the_configured_estimate(store, clock):
-    g = guard(store, clock, limits=UsageLimits(hash_salt="pepper", reservation=0.03))
-    reservation = g.reserve()
-    assert reservation.amount == pytest.approx(0.03) and g.status()[0] == pytest.approx(0.03)
-
-
 def test_a_request_dearer_than_its_reservation_is_still_charged_in_full(store, clock):
-    g = guard(store, clock)  # no output cap on this branch: the reservation is an estimate, not a bound
+    g = guard(store, clock)  # e.g. a prompt longer in tokens than estimated
     g.settle(g.reserve(0.01), cost=0.12)
     assert g.status()[0] == pytest.approx(0.12)
     with pytest.raises(BudgetExceededError):
@@ -105,12 +99,15 @@ def _status_error(status: int) -> openai.APIStatusError:
 
 def test_failed_requests_are_charged_only_when_the_cost_is_unknown(store, clock):
     g = guard(store, clock)
-    g.settle(g.reserve(), error=_status_error(400))  # refused by OpenRouter: not billed
-    g.settle(g.reserve(), error=_status_error(404))
-    g.settle(g.reserve(), error=BudgetExceededError("usage.limit_reached"))  # never sent
+    g.settle(g.reserve(LIMITS.unknown_cost), error=_status_error(400))  # refused by OpenRouter: not billed
+    g.settle(g.reserve(LIMITS.unknown_cost), error=_status_error(404))
+    g.settle(g.reserve(LIMITS.unknown_cost), error=BudgetExceededError("usage.limit_reached"))  # never sent
     assert g.status()[0] == pytest.approx(0)
-    g.settle(g.reserve(), error=_status_error(502))  # may have been processed
-    g.settle(g.reserve(), error=openai.APITimeoutError(request=httpx.Request("POST", "https://openrouter.ai")))
+    g.settle(g.reserve(LIMITS.unknown_cost), error=_status_error(502))  # may have been processed
+    g.settle(
+        g.reserve(LIMITS.unknown_cost),
+        error=openai.APITimeoutError(request=httpx.Request("POST", "https://openrouter.ai")),
+    )
     assert g.status()[0] == pytest.approx(2 * LIMITS.unknown_cost)
 
 
@@ -366,6 +363,55 @@ def test_connector_charges_missing_cost_and_failed_requests(store, clock):
     assert g.status()[0] == pytest.approx(2 * LIMITS.unknown_cost)
 
 
+def test_connector_reserves_the_most_a_request_can_cost(store, clock):
+    g = guard(store, clock)
+    connector, calls = _connector(g, _reply(0.0001))
+    in_flight = []
+    create = connector.client.chat.completions.create
+    connector.client.chat.completions.create = lambda **kw: (in_flight.append(g.status()[0]), create(**kw))[1]
+    connector.complete("system " * 50, "user " * 100, max_tokens=900)
+    worst_case = connector.max_cost("system " * 50, "user " * 100, 900)
+    assert in_flight == [pytest.approx(worst_case)]  # reserved while the request runs
+    assert g.status()[0] == pytest.approx(0.0001)  # then settled to the actual cost
+
+
+def test_connector_caps_the_reply_and_the_price(store, clock):
+    connector, calls = _connector(guard(store, clock), _reply(0.001))
+    connector.complete("s", "u", max_tokens=700)
+    connector.complete("s", "u")
+    assert [call["max_tokens"] for call in calls] == [700, OpenRouterConnector.DEFAULT_MAX_TOKENS]
+    assert calls[0]["extra_body"] == {"provider": {"max_price": {"prompt": 0.10, "completion": 0.50}}}
+
+
+@pytest.mark.parametrize("model", list(LlmModel))
+def test_the_cost_estimate_follows_the_chosen_model(model):
+    connector = OpenRouterConnector(model=model.value, api_key="test-key")
+    prompt_price, completion_price = model.price
+    assert connector.price() == model.price
+    assert connector.max_cost("x" * 1_000, "y" * 1_000, 2_000) == pytest.approx(
+        (1_100 * prompt_price + 2_000 * completion_price) / 1_000_000  # 2 characters per token, plus 100
+    )
+    assert connector._extra_body()["provider"]["max_price"] == {"prompt": prompt_price, "completion": completion_price}
+
+
+def test_every_model_has_a_price_and_unknown_models_are_estimated_at_the_dearest():
+    assert all(p > 0 and c > 0 for p, c in (model.price for model in LlmModel))
+    connector = OpenRouterConnector(model="some/other-model", api_key="test-key")
+    assert connector.price() == (max(m.price[0] for m in LlmModel), max(m.price[1] for m in LlmModel))
+    assert LlmModel.CLAUDE.price == (2.00, 10.00)  # the dearest: Claude Sonnet 5.5
+
+
+def test_a_request_that_could_exceed_the_budget_is_refused_before_it_is_sent(store, clock):
+    g = guard(store, clock)
+    connector, calls = _connector(g, _reply(0.001))
+    connector.model = LlmModel.CLAUDE.value
+    with pytest.raises(BudgetExceededError):
+        connector.complete("s", "u", max_tokens=16_000)  # up to $0.16 > $0.10
+    assert calls == [] and g.status()[0] == 0
+    connector.complete("s", "u", max_tokens=1_500)  # up to $0.015: fits
+    assert len(calls) == 1
+
+
 def test_connector_settles_on_the_counters_it_reserved(store):
     clock = Clock(datetime(2026, 11, 6, 23, 59, 59, tzinfo=timezone.utc))
     g = guard(store, clock)
@@ -539,7 +585,7 @@ def test_upstash_failure_refuses_requests(clock):
     with pytest.raises(UsageUnavailableError):
         g.check()
     with pytest.raises(UsageUnavailableError):
-        g.reserve()  # fail closed: nothing is sent without a reservation
+        g.reserve(LIMITS.unknown_cost)  # fail closed: nothing is sent without a reservation
     reservation = Reservation(0.01, (g._key("spent"), g._key("spent", g.SERVICE)), clock.now + timedelta(hours=1))
     g.settle(reservation, cost=0.005)  # a paid reply is still returned: the failure is logged
 

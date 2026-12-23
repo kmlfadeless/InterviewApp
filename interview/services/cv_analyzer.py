@@ -19,6 +19,7 @@ class CvAnalyzer:
     Any failure raises `CvAnalysisError` with a user-facing message.
     """
 
+    MAX_TOKENS = 2_000  # reply budget (the spending reservation is based on it)
     INSTRUCTIONS_FILE = PROMPTS_DIR / "cv_analyzer_system.md"
     MAX_SHORT_LENGTH = 80  # language, skill name, skill level, tech-stack entry
     MAX_SUMMARY_LENGTH = 500
@@ -36,7 +37,7 @@ class CvAnalyzer:
         text = extract_pdf_text(pdf)  # no tokens
         system = render_prompt(self.instructions_file.read_text(encoding="utf-8"), language)
         try:
-            reply = self.connector.complete(system, f"CV text:\n{text}", temperature=0)
+            reply = self.connector.complete(system, f"CV text:\n{text}", temperature=0, max_tokens=self.MAX_TOKENS)
         except UsageLimitError:  # spending limit or busy: the controller tells the visitor
             raise
         except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side

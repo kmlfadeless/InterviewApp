@@ -20,6 +20,7 @@ class CvMatcher:
     Any failure raises `CvMatchError` with a user-facing message.
     """
 
+    MAX_TOKENS = 800  # reply budget (the spending reservation is based on it)
     INSTRUCTIONS_FILE = PROMPTS_DIR / "cv_matcher_system.md"
     MAX_SUMMARY_LENGTH = 600
 
@@ -43,7 +44,9 @@ class CvMatcher:
             raise ValueError("A general interview has no position to match the CV against.")
         system = render_prompt(self.instructions_file.read_text(encoding="utf-8"), language)
         try:
-            reply = self.connector.complete(system, self.user_prompt(profile, position), temperature=0)
+            reply = self.connector.complete(
+                system, self.user_prompt(profile, position), temperature=0, max_tokens=self.MAX_TOKENS
+            )
         except UsageLimitError:  # spending limit or busy: the controller tells the visitor
             raise
         except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side

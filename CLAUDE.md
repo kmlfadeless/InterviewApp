@@ -67,13 +67,18 @@ dict-like store).
 - Spending limits (`services/usage_guard.py`, see README): `app.py` builds a `UsageGuard` for the visitor
   (`st.context.ip_address`, stored only as a salted hash; no IP = one shared "unknown" budget) on a shared store
   (`usage_store.py`: Upstash Redis REST, in-memory fallback). The controller puts it on every connector
-  (`connector.usage`): `complete()` calls `reserve()` before each request (atomically adds `REQUEST_RESERVATION_USD`
-  to the visitor's and the app-wide total, or refuses if either would exceed its limit: `store.add_within`, one Lua
+  (`connector.usage`): `complete()` calls `reserve(connector.max_cost(system, user, max_tokens))` before each request
+  (the prompt at 2 characters per token + 100, plus the full `max_tokens`, at `LlmModel.price`, which is also sent as
+  `provider.max_price`; unknown models use the dearest price), which atomically adds it to the visitor's and the
+  app-wide total or refuses if either would exceed its limit: `store.add_within`, one Lua
   script on Upstash) and `settle(reservation, cost=…/error=…)` after it, which replaces the reservation with the actual
   `usage.cost` on the counters it was charged to (`Reservation.keys`, so a request over 00:00 UTC is settled on the
   old day) in one atomic step (`store.adjust`, never below 0). 4xx refusals are free; a missing cost or an unknown
   outcome keeps the reservation, at least `UNKNOWN_COST_USD`. Never split these into separate per-key updates or
-  settle on today's keys. `check()` only tells whether anything can still run. Totals are per UTC day. Each slow
+  settle on today's keys. `check()` only tells whether anything can still run. Every service passes its own
+  `MAX_TOKENS` to `complete()` (the generator `QuestionGenerator.max_tokens(questions)`), the same budgets as `main`;
+  `DEFAULT_MAX_TOKENS` applies otherwise. Changing a model means checking its OpenRouter price and updating
+  `LlmModel.price` with it (never raise it silently: it bounds both routing and the reservation). Totals are per UTC day. Each slow
   controller step runs in `_ai_operation(step)` (per-visitor lock → `BusyError` for another tab). Streamlit's fast
   reruns start a new run of a session while the old one is still in its request (link typed, then Fetch clicked), so:
   a run asking for a step its session is already running joins it (`RunningSteps`: no second call, it waits for that

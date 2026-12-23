@@ -162,7 +162,7 @@ def test_evaluator_unusable_reply_is_retried_then_not_evaluated(connector):
 def test_evaluator_retry_can_succeed():
     replies = iter(["garbage", EVAL_REPLY])
     connector = FakeConnector()
-    connector.complete = lambda system, user, temperature=1.0: next(replies)
+    connector.complete = lambda system, user, temperature=1.0, max_tokens=None: next(replies)
     assert AnswerEvaluator(connector=connector).evaluate(QuestionText("Q", "A"), Position()).score == 4
 
 
@@ -277,7 +277,7 @@ def test_generator_retries_once_then_raises_when_a_category_is_short(prompt_file
 def test_generator_retry_can_succeed(prompt_file):
     replies = iter(["not json", _gen_reply(hard=["H?"])])
     connector = FakeConnector()
-    connector.complete = lambda system, user, temperature=1.0: next(replies)
+    connector.complete = lambda system, user, temperature=1.0, max_tokens=None: next(replies)
     generator = QuestionGenerator(connector, instructions_file=prompt_file)
     settings = InterviewSettings(hard_questions=1, soft_questions=0)
     assert [q.text for q in generator.generate(Position(), settings=settings)] == ["H?"]
@@ -621,7 +621,7 @@ def test_parallel_evaluation_preserves_order_and_excludes_failed_answers():
     questions = [QuestionText("Slow", "first"), QuestionText("Fast", "second"), QuestionText("Unavailable", "third")]
 
     class Connector:
-        def complete(self, system, user, temperature=1.0):
+        def complete(self, system, user, temperature=1.0, max_tokens=None):
             if "<<<ANSWER\nfirst\nANSWER>>>" in user:
                 assert second_finished.wait(timeout=5), "evaluations did not run concurrently"
                 return json.dumps({"score": 8, "explanation": "First result"})
@@ -836,3 +836,42 @@ def test_result_pdf_without_summary_or_evaluations():
 
     text = _pdf_text(data)
     assert "Overall score: –" in text and "Summary and advice" not in text
+
+
+# ---------- reply budgets (the spending reservation is based on them) ----------
+
+
+def test_every_service_caps_its_reply():
+    def budget(call) -> int:
+        connector = FakeConnector(error=RuntimeError("offline"))
+        try:  # some services raise, others report the failure in their result: only the request matters here
+            call(connector)
+        except Exception:  # noqa: BLE001, S110
+            pass
+        assert {c["max_tokens"] for c in connector.calls} == {connector.calls[0]["max_tokens"]}
+        return connector.calls[0]["max_tokens"]
+
+    profile = CandidateProfile(language=Language.ENGLISH, summary="Python developer")
+    position = Position(name="Python Developer")
+    question = QuestionText("Q?", "A")
+    assert budget(lambda c: CvAnalyzer(connector=c).analyze(make_pdf("Jane Doe, Python developer"))) == 2_000
+    assert budget(lambda c: CvMatcher(connector=c).match(profile, position)) == 800
+    assert budget(lambda c: AnswerEvaluator(connector=c).evaluate(question, position)) == 1_500
+    assert budget(lambda c: InterviewSummarizer(connector=c).summarize(_result(), position)) == 3_000
+
+    class Fetcher:
+        def fetch(self, url, client=""):
+            return WebPage(url=str(url), title="Python Developer", text="We hire.")
+
+    detect = lambda c: PositionDetector(c, Fetcher()).detect("https://boards.greenhouse.io/acme/jobs/123")  # noqa: E731
+    assert budget(detect) == 2_000
+
+
+@pytest.mark.parametrize(("questions", "tokens"), [(1, 1_400), (12, 5_800), (60, 16_000)])
+def test_question_generation_budget_grows_with_the_questions_up_to_a_cap(questions, tokens):
+    assert QuestionGenerator.max_tokens(questions) == tokens
+    connector = FakeConnector(error=RuntimeError("offline"))
+    settings = InterviewSettings(hard_questions=min(questions, 20), soft_questions=0, cv_questions=0)
+    with pytest.raises(Exception):  # noqa: B017
+        QuestionGenerator(connector=connector).generate(position=Position(name="Dev"), settings=settings)
+    assert connector.calls[0]["max_tokens"] == QuestionGenerator.max_tokens(min(questions, 20))

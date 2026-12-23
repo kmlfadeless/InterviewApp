@@ -1,12 +1,12 @@
 """Daily per-visitor spending limit for OpenRouter, plus an app-wide daily cap.
 
-Every OpenRouter request goes through `OpenRouterConnector.complete`, which first `reserve()`s an estimated cost
-(`REQUEST_RESERVATION_USD`) and, after it, `settle()`s the reservation with the actual cost OpenRouter reports
+Every OpenRouter request goes through `OpenRouterConnector.complete`, which first `reserve()`s the most the request
+can cost (prompt estimate + `max_tokens` at the model's maximum price) and, after it, `settle()`s the reservation with the actual cost OpenRouter reports
 (`usage.cost`, USD). The reservation is atomic and counts against both the visitor's and the app-wide total at once,
 so parallel requests can't be admitted past a limit; the settlement adjusts both totals in one atomic step too, and
 always those of the day the reservation was made (a request running over 00:00 UTC is settled on the day that was
-charged, not on the new one). Requests on this branch have no output cap, so a request that costs more than its
-reservation still adds the difference afterwards. Totals are kept per UTC day, so they reset at 00:00 UTC. Visitors are identified by a salted hash of their IP address: no IP, no
+charged, not on the new one). Should a request still cost more than reserved, the difference is added afterwards.
+Totals are kept per UTC day, so they reset at 00:00 UTC. Visitors are identified by a salted hash of their IP address: no IP, no
 interview content is stored. The controller wraps each AI operation in `operation()`, a per-visitor lock, so one
 visitor can't run several at once. The OpenRouter key's own credit limit (set on openrouter.ai) stays the last resort.
 """
@@ -62,7 +62,6 @@ class UsageLimits:
     elevated: float = 1.00  # per visitor after a valid access code: in total, not on top of `daily`
     service: float = 5.00  # all visitors together
     unknown_cost: float = 0.01  # charged at least when the real cost of a request can't be known
-    reservation: float = 0.01  # reserved before every request (no output cap here: an estimate, not a bound)
     max_code_attempts: int = 5  # wrong access codes per visitor and day
     access_code: Optional[str] = None  # never shown; unset = no access code can be entered
     hash_salt: str = ""  # makes stored visitor hashes useless without the secret
@@ -70,13 +69,11 @@ class UsageLimits:
 
     @classmethod
     def from_env(cls) -> "UsageLimits":
-        unknown_cost = _env_float("UNKNOWN_COST_USD", cls.unknown_cost)
         return cls(
             daily=_env_float("DAILY_LIMIT_USD", cls.daily),
             elevated=_env_float("ELEVATED_DAILY_LIMIT_USD", cls.elevated),
             service=_env_float("SERVICE_DAILY_LIMIT_USD", cls.service),
-            unknown_cost=unknown_cost,
-            reservation=_env_float("REQUEST_RESERVATION_USD", unknown_cost),
+            unknown_cost=_env_float("UNKNOWN_COST_USD", cls.unknown_cost),
             access_code=os.getenv("ACCESS_CODE") or None,
             hash_salt=os.getenv("USAGE_HASH_SALT", ""),
             contact_email=os.getenv("CONTACT_EMAIL", cls.contact_email),
@@ -155,10 +152,10 @@ class UsageGuard:
         if spent >= (self.limits.elevated if elevated else self.limits.daily) - 1e-9:
             raise self._limit_error(elevated)
 
-    def reserve(self, amount: Optional[float] = None) -> Reservation:
-        """Before a request: atomically add `amount` (default: `limits.reservation`) to the visitor's and the app-wide
-        total, or refuse it if either would go over its limit. Returns the reservation for `settle()`."""
-        amount = max(float(self.limits.reservation if amount is None else amount), 0.0)
+    def reserve(self, amount: float) -> Reservation:
+        """Before a request: atomically add `amount` (the most it can cost) to the visitor's and the app-wide total, or
+        refuse it if either would go over its limit. Returns the reservation for `settle()`."""
+        amount = max(float(amount), 0.0)
         elevated = bool(self.store.mget([self._key("elevated")])[0])
         limit = self.limits.elevated if elevated else self.limits.daily
         visitor_key, service_key = self._key("spent"), self._key("spent", self.SERVICE)

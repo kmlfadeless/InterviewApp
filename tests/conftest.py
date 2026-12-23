@@ -31,8 +31,8 @@ class FakeConnector:
         self.error = error
         self.calls: list[dict] = []
 
-    def complete(self, system: str, user: str, temperature: float = 1.0) -> str:
-        self.calls.append({"system": system, "user": user, "temperature": temperature})
+    def complete(self, system: str, user: str, temperature: float = 1.0, max_tokens: Optional[int] = None) -> str:
+        self.calls.append({"system": system, "user": user, "temperature": temperature, "max_tokens": max_tokens})
         if self.error:
             raise self.error
         return self.reply

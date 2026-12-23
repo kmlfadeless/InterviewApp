@@ -24,6 +24,7 @@ class PositionDetector:
     Any failure raises a `PositionDetectionError` subclass with a user-facing message.
     """
 
+    MAX_TOKENS = 2_000  # reply budget (the spending reservation is based on it)
     INSTRUCTIONS_FILE = PROMPTS_DIR / "position_detector_system.md"
     MAX_TITLE_LENGTH = 150
     MAX_SHORT_LENGTH = 80  # company, seniority, one tech-stack entry
@@ -52,7 +53,9 @@ class PositionDetector:
             usage.check()  # a visitor without budget left can't make the server fetch anything either
         page = self.fetcher.fetch(url, client=client)  # no tokens
         try:
-            reply = self.connector.complete(self._system_prompt(language), self._user_prompt(page), temperature=0)
+            reply = self.connector.complete(
+                self._system_prompt(language), self._user_prompt(page), temperature=0, max_tokens=self.MAX_TOKENS
+            )
         except UsageLimitError:  # spending limit or busy: the controller tells the visitor
             raise
         except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side

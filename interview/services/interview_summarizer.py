@@ -23,6 +23,7 @@ class InterviewSummarizer:
     summary (`summarize` returns None). Any failure raises `SummaryError` with a user-facing message.
     """
 
+    MAX_TOKENS = 3_000  # reply budget (the spending reservation is based on it)
     INSTRUCTIONS_FILE = PROMPTS_DIR / "interview_summary_system.md"
     ATTEMPTS = 2  # one retry for a failed call or an unusable reply
     # Caps for the prompt (up to 60 answers) and for the LLM's texts.
@@ -63,7 +64,11 @@ class InterviewSummarizer:
         error = "no usable summary in the reply"
         for _ in range(self.ATTEMPTS):
             try:
-                summary = self._parse(self.connector.complete(system, user, temperature=0.3), language, profile)
+                summary = self._parse(
+                    self.connector.complete(system, user, temperature=0.3, max_tokens=self.MAX_TOKENS),
+                    language,
+                    profile,
+                )
             except UsageLimitError:  # spending limit or busy: the controller tells the visitor
                 raise
             except Exception as exc:  # noqa: BLE001 — API/network problems on OpenRouter's side

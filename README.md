@@ -104,14 +104,23 @@ Every OpenRouter request counts against a daily budget per visitor IP (reset at 
 total after entering the access code. An app-wide daily cap applies on top, and the OpenRouter key's own credit limit
 (set on openrouter.ai) remains the last safeguard.
 
-Before each request the app reserves an estimated cost (`REQUEST_RESERVATION_USD`) against the visitor's and the
-app-wide budget in one atomic step: a request that would take either over its limit is refused before it is sent, so
+Every reply is capped by a per-step output limit (questions: 1,000 + 400 tokens per question, at most 16,000;
+evaluation of one answer: 1,500; summary: 3,000; CV analysis: 2,000; CV match: 800; job posting: 2,000), and
+OpenRouter may only route to endpoints no dearer than the chosen model's standard price (USD per million input /
+output tokens: GPT-6 Luna 0.10 / 0.50, Mistral Large 4 0.70 / 2.10, Claude Sonnet 5.5 2.00 / 10.00). Before each
+request the app reserves the most it can cost (a generous prompt estimate of 2 characters per token plus the full
+output limit, at that price) against the visitor's and the app-wide budget in one atomic step: a request that would take either over its limit is refused before it is sent, so
 parallel requests (several answers evaluated at once, several tabs) can't overshoot together. After the reply the
 actual cost replaces the reservation, again in one atomic step on both totals, and always on the day the reservation
 was made: a request that runs over 00:00 UTC neither leaves the old day overcharged nor gives the new day credit. A
 request refused by OpenRouter (4xx) is free; after a timeout, a lost connection, a server error or a reply without a
-cost the reservation stays charged (at least `UNKNOWN_COST_USD`). Requests on this branch have no output limit, so the
-reservation is an estimate: a dearer request still adds its full cost afterwards, and the next one is refused.
+cost the reservation stays charged (at least `UNKNOWN_COST_USD`).
+
+The reservation is a worst case, so with the dearest model it is large: with Claude Sonnet 5.5 one answer evaluation
+reserves about $0.025, six evaluated in parallel about $0.15, and the worst cases of a default interview add up to
+about $0.35 (GPT-6 Luna: $0.017, Mistral Large 4: $0.09). Under the default $0.10 visitor budget a Claude interview is
+therefore refused at the limit while far less has actually been spent; the access code or a higher
+`DAILY_LIMIT_USD` lets it through. The reservations are released as soon as each reply's actual cost is known.
 
 Locally, put the settings in `.env` (git-ignored, `KEY=value`
 lines). On Streamlit Community Cloud `.env` isn't deployed: paste the same keys into app settings → Secrets (TOML,
@@ -128,7 +137,6 @@ UPSTASH_REDIS_REST_TOKEN = "..."
 # ELEVATED_DAILY_LIMIT_USD = "1.00"
 # SERVICE_DAILY_LIMIT_USD = "5.00"
 # UNKNOWN_COST_USD = "0.01"       # charged at least when a request's cost can't be known
-# REQUEST_RESERVATION_USD = "0.01"  # reserved before each request; defaults to UNKNOWN_COST_USD
 ```
 
 Without the Upstash settings the counters live in memory: fine for local runs, but they reset on every restart.
@@ -214,9 +222,11 @@ are proposed for `.python-version` or the devcontainer.
   pasted.
 - CVs must be text PDFs up to 5 MB; scanned images without a text layer are rejected (no OCR).
 - An interview lives only in the browser session: reloading the page or closing the tab loses it (download the PDF).
-- Requests have no output limit, so the reservation made before each one is an estimate: a single request can still end
-  above a budget (the next one is then refused). A request whose cost cannot be known keeps its reservation, at least
-  `UNKNOWN_COST_USD`; the OpenRouter key's own credit limit is the last safeguard. Without Upstash the counters are per process and reset on restart.
+- The spending reservation is a worst case (full output limit at the model's maximum price), so with Claude Sonnet 5.5
+  the default $0.10 visitor budget is not enough for a whole interview even when the actual cost is lower (see
+  "Spending limits"). A reply cut off at its output limit is handled like any unusable reply. A request whose cost
+  cannot be known keeps its reservation, at least `UNKNOWN_COST_USD`; the OpenRouter key's own credit limit is the last
+  safeguard. Model prices are fixed in `LlmModel` and must be updated together with the models. Without Upstash the counters are per process and reset on restart.
 - Visitors are told apart by IP address, so people behind one network share a budget.
 
 ## License

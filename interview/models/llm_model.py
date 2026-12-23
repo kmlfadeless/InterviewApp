@@ -29,6 +29,15 @@ class LlmModel(str, Enum):
     def vendor(self) -> str:
         return _VENDORS[self]
 
+    @property
+    def price(self) -> tuple[float, float]:
+        """Highest price accepted for the model, USD per million (prompt, completion) tokens: OpenRouter's standard
+        price. Sent as `provider.max_price`, so the spending reservation computed from it is a real upper bound."""
+        return _PRICES[self]
+
 
 _TITLES = {LlmModel.GPT: "GPT-6 Luna", LlmModel.MISTRAL: "Mistral Large 4", LlmModel.CLAUDE: "Claude Sonnet 5.5"}
 _VENDORS = {LlmModel.GPT: "OpenAI", LlmModel.MISTRAL: "Mistral AI", LlmModel.CLAUDE: "Anthropic"}
+# OpenRouter standard prices, from the public model pages (December 2026); update together with the models. Endpoints
+# above them (e.g. EU in-region or priority variants) are not used.
+_PRICES = {LlmModel.GPT: (0.10, 0.50), LlmModel.MISTRAL: (0.70, 2.10), LlmModel.CLAUDE: (2.00, 10.00)}

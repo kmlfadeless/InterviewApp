@@ -11,10 +11,18 @@ load_dotenv()
 
 
 class OpenRouterConnector:
-    """Thin wrapper around OpenRouter's OpenAI-compatible chat completions API."""
+    """Thin wrapper around OpenRouter's OpenAI-compatible chat completions API.
+
+    Every reply is capped at `max_tokens` (each service passes its own budget), and routing is restricted to endpoints
+    no dearer than the model's standard price (`provider.max_price`). Together they bound what a request can cost, and
+    with a `usage` guard that bound is reserved against the visitor's and the app-wide daily limit first.
+    """
 
     BASE_URL = "https://openrouter.ai/api/v1"
     DEFAULT_MODEL = LlmModel.default().value  # the model is chosen on the start page (`LlmModel`)
+    DEFAULT_MAX_TOKENS = 2_000
+    # USD per million tokens for a model outside `LlmModel` (scripts, tests): the dearest model's price.
+    FALLBACK_PRICE = (max(m.price[0] for m in LlmModel), max(m.price[1] for m in LlmModel))
 
     def __init__(self, model: str = DEFAULT_MODEL, api_key: Optional[str] = None):
         self.model = model
@@ -31,11 +39,30 @@ class OpenRouterConnector:
             self._client = OpenAI(base_url=self.BASE_URL, api_key=self._api_key)
         return self._client
 
-    def complete(self, system: str, user: str, temperature: float = 1.0) -> str:
-        """Send a system + user message and return the assistant's text. With a `usage` guard the request first
-        reserves its estimated cost (refused with `UsageLimitError` when that would exceed a daily limit), and its
-        actual cost then replaces the reservation."""
-        reservation = self.usage.reserve() if self.usage else None
+    def price(self) -> tuple[float, float]:
+        """The highest price accepted for the current model (USD per million prompt / completion tokens)."""
+        try:
+            return LlmModel(self.model).price
+        except ValueError:
+            return self.FALLBACK_PRICE
+
+    def max_cost(self, system: str, user: str, max_tokens: int) -> float:
+        """Upper bound of a request's cost: a generous prompt estimate (2 characters per token, also for Cyrillic)
+        plus the full `max_tokens` at the maximum price."""
+        prompt_price, completion_price = self.price()
+        prompt_tokens = (len(system) + len(user)) // 2 + 100
+        return (prompt_tokens * prompt_price + max_tokens * completion_price) / 1_000_000
+
+    def _extra_body(self) -> dict[str, Any]:
+        prompt_price, completion_price = self.price()
+        return {"provider": {"max_price": {"prompt": prompt_price, "completion": completion_price}}}
+
+    def complete(self, system: str, user: str, temperature: float = 1.0, max_tokens: Optional[int] = None) -> str:
+        """Send a system + user message and return the assistant's text, at most `max_tokens` long (default
+        `DEFAULT_MAX_TOKENS`). With a `usage` guard the request first reserves its maximum cost (`max_cost`; refused
+        with `UsageLimitError` when that could exceed a daily limit), and its actual cost then replaces the reservation."""
+        max_tokens = max_tokens or self.DEFAULT_MAX_TOKENS
+        reservation = self.usage.reserve(self.max_cost(system, user, max_tokens)) if self.usage else None
         try:
             response = self.client.chat.completions.create(
                 model=self.model,
@@ -44,6 +71,8 @@ class OpenRouterConnector:
                     {"role": "user", "content": user},
                 ],
                 temperature=temperature,
+                max_tokens=max_tokens,
+                extra_body=self._extra_body(),
             )
         except Exception as exc:
             if reservation is not None:
