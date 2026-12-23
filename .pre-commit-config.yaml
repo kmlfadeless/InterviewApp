@@ -32,6 +32,7 @@ repos:
         entry: uv run --locked check-json
         language: system
         types: [json]
+        exclude: ^\.devcontainer/devcontainer\.json$ # JSON with comments, as the Dev Container spec allows
       - id: check-merge-conflict
         name: Check merge conflicts
         entry: uv run --locked check-merge-conflict
