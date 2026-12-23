@@ -2,7 +2,7 @@
 
 **Practise a job interview with an AI interviewer, get every answer scored and leave with concrete advice.**
 
-An educational, experimental project built during an AI engineering course. You talk to an AI: its questions, scores and advice can be wrong, and they are not a professional
+An educational AI engineering project developed to explore LLM-powered interview preparation. You talk to an AI: its questions, scores and advice can be wrong, and they are not a professional
 assessment of your skills.
 
 | Version | URL | Branch |
