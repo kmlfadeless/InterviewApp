@@ -115,13 +115,12 @@ If you send me an email, I process your address and the content of your message 
 Art. 6(1)(f) GDPR (answering enquiries), or Art. 6(1)(b) GDPR where it concerns a prospective employment or
 contract. Messages are deleted when they are no longer needed and no statutory retention obligations apply.
 
-Emails are stored and transmitted with Zoho Mail. Since 22 December 2026 the mailbox has been in Zoho's EU data
-centre (according to Zoho in Amsterdam, Netherlands, with a secondary site in Dublin, Ireland), which Zoho operates
-through Zoho Corporation B.V., Beneluxlaan 4B, 3527 HT Utrecht, Netherlands. Storage in the EU does not rule out every
-transfer outside the EU: according to Zoho, other companies of the Zoho group, in particular Zoho Corporation Pvt. Ltd.
-in India, act as sub-processors for the EU data centre and may access the data, for example for support and
-troubleshooting. There is no adequacy decision of the European Commission for India, and I currently have no agreement
-with Zoho containing safeguards under Art. 46 GDPR (such as standard contractual clauses) for such access.
+Emails are stored and transmitted with Gmail as part of Google Workspace. According to Google, the provider for customers
+in Germany is Google Cloud EMEA Limited, 70 Sir John Rogerson's Quay, Dublin 2, Ireland. I have set the EU as the data
+region for this account, so emails are stored there. Access or processing outside the EU, in particular in the USA,
+cannot be ruled out entirely. For the USA, there is an adequacy decision of the European Commission for companies
+certified under the EU-US Data Privacy Framework (Art. 45 GDPR); Google LLC is certified. For transfers not covered by an
+adequacy decision, Google states that it relies on standard contractual clauses (Art. 46 GDPR).
 
 ## 10. Encryption
 
